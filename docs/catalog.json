@@ -1,5 +1,5 @@
 {
-  "version": 47,
+  "version": 48,
   "flagNames": ["관리자 권한", "자동 실행", "런처에서 실행", "런처에서 관리", "런처에서 업데이트", "자체 자동 업데이트", "추가 테마", "클로드 에디션 테마", "CLI"],
   "apps": [
     {
@@ -442,6 +442,14 @@
       "install": { "type": "mobile" },
       "mobile": { "package": "dev.procam", "apk": "^RawEye-[\\d.]+\\.apk$" },
       "site": "https://kgy9948.github.io/RawEye/"
+    },
+    {
+      "id": "JustInstallrn", "name": "JustInstallrn", "repo": "kgy9948/JustInstallrn", "color": "#6B3FD4", "group": "mobile",
+      "desc": "앱 파일(APK · APKS · XAPK · APKM)을 살펴보고 설치 · 바꾸기 · 되돌리기, 개발자 확인 안내 (Android)", "descEn": "Inspect, install, change and roll back app files (APK, APKS, XAPK, APKM), with developer verification explained (Android)",
+      "flags": ["X", "X", "X", "X", "X", "O", "O", "O", "X"],
+      "install": { "type": "mobile" },
+      "mobile": { "package": "com.namulabs.justinstallrn", "apk": "^JustInstallrn-[\\d.]+\\.apk$" },
+      "site": "https://kgy9948.github.io/JustInstallrn/"
     },
     {
       "id": "PlayNowStreamAndroid",
