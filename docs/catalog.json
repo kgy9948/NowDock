@@ -1,5 +1,5 @@
 {
-  "version": 46,
+  "version": 47,
   "flagNames": ["관리자 권한", "자동 실행", "런처에서 실행", "런처에서 관리", "런처에서 업데이트", "자체 자동 업데이트", "추가 테마", "클로드 에디션 테마", "CLI"],
   "apps": [
     {
@@ -233,6 +233,7 @@
       "id": "RackUp",
       "name": "RackUp",
       "repo": "kgy9948/RackUp",
+      "linux": {"asset": "^RackUp-[\\d.]+-linux-{arch}\\.AppImage$", "cmd": "rackup", "cli": true},
       "color": "#2C7A2E",
       "group": "pc",
       "zone": "fix",
