@@ -60,7 +60,12 @@ namespace LauncherNow
         /// <summary>이 이름(지금 · 옛 이름 · id)이 이 앱인가</summary>
         public bool Is(string id) => string.Equals(Id, id, StringComparison.OrdinalIgnoreCase) || string.Equals(Name, id, StringComparison.OrdinalIgnoreCase) || Was.Any(w => string.Equals(w.Name, id, StringComparison.OrdinalIgnoreCase));
         public Version InstalledVer => Updater.Parse(InstalledVersion);
+#if LINUX
+        /// <summary>새 버전, 또는 같은 버전이지만 릴리스의 파일이 설치한 것과 달라짐 (리눅스 파일만 다시 올린 것)</summary>
+        public bool HasUpdate => Installed && LatestAssetUrl != null && (Catalog.Newer(Latest, InstalledVersion) || LinuxApps.Replaced(this));
+#else
         public bool HasUpdate => Installed && LatestAssetUrl != null && Catalog.Newer(Latest, InstalledVersion);
+#endif
         /// <summary>지금 깔린 것이 베타 (사전 릴리스) 인가. Catalog.Mark 가 정함</summary>
         public bool Beta;
         /// <summary>버전 뒤에 붙일 말: 베타를 쓰는 중이면 그렇다고, 정식보다 앞서 있으면 정식 버전도</summary>
@@ -410,6 +415,9 @@ namespace LauncherNow
             if (DateTime.TryParse(MiniJson.Str(rel, "published_at") ?? "", null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var pub)) r.Published = pub;
             foreach (var a in MiniJson.Arr(MiniJson.Get(rel, "assets")) ?? new List<object>())
                 r.Add(a);   // 크기 · SHA-256 까지
+#if LINUX
+            r.Revise();   // 같은 버전의 리눅스 파일을 다시 올린 것 (1.11.1-2)
+#endif
             return r;
         }
 
@@ -443,6 +451,8 @@ namespace LauncherNow
             var f = AssetFor(a, r).Value; a.Latest = r; a.LatestAssetUrl = f.Value; a.LatestAssetName = f.Key;
 #if !LINUX
             if (r.Info.TryGetValue(f.Key, out var i)) { a.LatestAssetSize = i.Key; a.LatestAssetSha = i.Value; }
+#else
+            if (r.Info.TryGetValue(f.Key, out var i)) { a.LatestAssetSize = i.size; a.LatestAssetSha = i.sha; }
 #endif
         }
 

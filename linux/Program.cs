@@ -26,7 +26,7 @@ namespace LauncherNow
 
         static void Help()
         {
-            Cli.Out(Kit.Meta.Title + " " + Kit.Version + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)); Cli.Out(""); Cli.Out(I18n.F("사용법: {0} <명령> [옵션] [--json] [-y]", Kit.Meta.Cmd)); Cli.Out("");
+            Cli.Out(Kit.Meta.Title + " " + Kit.VersionText + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)); Cli.Out(""); Cli.Out(I18n.F("사용법: {0} <명령> [옵션] [--json] [-y]", Kit.Meta.Cmd)); Cli.Out("");
             foreach (var (u, d) in new[] {
                 ("list [--offline] [--all]", "리눅스에서 쓰는 Now 앱: 설치한 버전 · 최신 버전 (--all: 다른 기기의 앱도)"), ("install <앱>...", "설치 (내 계정에만, 관리자 권한 없음)"), ("update [<앱>... | --all]", "업데이트 (앱을 안 주면 업데이트가 있는 것 모두)"),
                 ("remove <앱>... [--data]", "제거 (--data: 설정 · 기록까지)"), ("versions <앱>", "고를 수 있는 버전 (베타 포함)"), ("switch <앱> <버전>", "그 버전으로 설치 · 바꾸기"), ("notes <앱>", "달라진 점"), ("history", "이 런처로 한 설치 · 업데이트 · 제거"), ("open <앱> [인자...]", "실행"), ("export [<파일>]", "설치한 앱 목록을 저장 (파일을 안 주면 화면에)"), ("beta [on|off]", "베타 버전도 받을지 (list · install · update 에 --beta 를 붙이면 그때만)"), ("import <파일>", "목록 파일의 앱 중 없는 것을 설치 (Windows 에서 만든 목록도 됨)"), ("remove-self [--data]", "런처 자신을 지우기 (설치한 앱은 그대로, --data: 설정 · 기록까지)") }.Concat(Edition.Help)) { Cli.Out("  " + u); Cli.Out("      " + I18n.T(d)); }

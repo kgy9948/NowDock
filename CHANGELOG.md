@@ -1,5 +1,23 @@
 # LauncherNow 변경 내역
 
+## NowDock L 1.11.1-2 (리눅스 파일만 다시 · Linux files only)
+- **한 번은 직접 받아 주세요.** 1.11.1 의 파일을 바꿔 올린 것이라, 먼저 받은 1.11.1 은 스스로 알아채지 못합니다. 이번 것부터는 같은 버전의 파일이 다시 나와도 `1.11.1-2` 처럼 알려 줍니다. 앱들의 다시 나온 파일도 NowDock L 이 업데이트로 보여 줍니다
+- **KDE Plasma 의 작업 표시줄과 앱 메뉴에 아이콘이 비어 보이던 것을 고쳤습니다.** 이미 설치한 앱들의 것도 NowDock L 을 한 번 켜면 고쳐집니다
+- **켤 때 나오는 로고에 흰 줄이 뒤엉켜 보이던 것을 고쳤습니다**
+- 글자 칸에 커서가 있는 동안 CPU 를 2% 쯤 쓰던 것을 고쳤습니다
+- KDE Plasma 에서 켤 때 테마를 따로 고르지 않았어도 어두운 테마를 바로 알아봅니다
+- 영어 화면에서 이름 속의 낱말까지 옮기던 것을 고쳤습니다. 한글 입력기(ibus · fcitx)를 데스크톱이 알려 주지 않아도 찾습니다
+- rpm 은 `sudo dnf install ./파일.rpm` 으로 설치하세요. 서명이 없는 꾸러미라 `rpm -i` 는 거절합니다
+
+---
+- **Please download this one yourself once.** The files of 1.11.1 were replaced, and the first 1.11.1 cannot notice that. From now on NowDock L shows such files as `1.11.1-2`, for itself and for the apps
+- **The icon no longer stays empty in the KDE Plasma task bar and app menu.** Opening NowDock L once also repairs the apps installed before
+- **The logo at start is no longer a tangle of white lines**
+- A window with the cursor in a text box no longer uses about 2% CPU
+- On KDE Plasma the dark theme is recognised at start even if you never chose a theme yourself
+- Words inside names are no longer translated in the English window. The input method (ibus, fcitx) is found even if the desktop does not announce it
+- Install the rpm with `sudo dnf install ./file.rpm`. The package is not signed, so `rpm -i` refuses it
+
 ## NowDock L 1.11.1 (리눅스 첫 시험판 · first Linux test version)
 - **리눅스용 NowDock 이 나왔습니다.** 리눅스판이 있는 Now 앱을 관리자 암호 없이 내 계정에 설치 · 업데이트 · 제거합니다. AppImage · deb · rpm · pacman · tar.gz, x64 와 arm64
 - 버전 골라 설치 · 되돌리기, 베타, 변경 내역, 기록, 앱 목록 내보내기 · 가져오기(Windows 의 NowDock 과 같은 파일), 터미널 명령 `nowdock`

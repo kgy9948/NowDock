@@ -41,6 +41,11 @@ namespace LauncherNow
             try { Register(a); } catch (Exception ex) { Kit.Log("메뉴 등록 실패 " + a.Name + ": " + ex); }
         }
 
+        /// <summary>켤 때 한 번: 전에 설치한 앱들의 메뉴 · 작업 표시줄 아이콘을 고침 (다시 설치하지 않고). 아이콘 파일이 없어졌으면 앱에서 다시 꺼냄</summary>
+        public static void HealMenus()
+        {
+            DesktopEntry.RepairIcons(); foreach (var a in LinuxApps.All.Where(a => a.Installed && LinuxApps.Of(a).Source == "now").ToList()) try { string id = LinuxApps.Of(a).Cmd; if (File.Exists(DesktopEntry.PathOf(id)) && DesktopEntry.IconFor(id) == id) { Register(a); Kit.Log("아이콘을 다시 꺼냄: " + a.Name); } } catch (Exception ex) { Kit.Log("메뉴 고치기 실패 " + a.Name + ": " + ex.Message); }
+        }
         /// <summary>앱 메뉴 · 아이콘 · 파일 종류 · 터미널 명령. AppImage 안의 .desktop 과 아이콘을 꺼내 그대로 씀</summary>
         public static void Register(AppEntry a)
         {
@@ -99,7 +104,7 @@ namespace LauncherNow
         /// <summary>런처가 설치되는 자리</summary>
         static string SelfFile => Path.Combine(LinuxApps.Root, Kit.Meta.Name, Kit.Meta.Name + ".AppImage");
         /// <summary>받은 파일로 켰는데 설치된 런처가 이것보다 옛것이면 그 버전 (아니면 null)</summary>
-        public static string OlderSelf() { if (SelfInstalled || !File.Exists(SelfFile)) return null; bool x = !DesktopEntry.FuseOk; if (Kit.Run(x ? "env" : SelfFile, x ? new[] { "APPIMAGE_EXTRACT_AND_RUN=1", SelfFile, "version", "--json" } : new[] { "version", "--json" }, out string o, 20000) != 0) return null; try { string v = MiniJson.Str(MiniJson.Parse(o.Substring(Math.Max(0, o.IndexOf('{')))), "version"); return Updater.Parse(v) is { } old && old < Updater.Current ? v : null; } catch (FormatException) { return null; } }
+        public static string OlderSelf() { if (SelfInstalled || !File.Exists(SelfFile)) return null; bool x = !DesktopEntry.FuseOk; if (Kit.Run(x ? "env" : SelfFile, x ? new[] { "APPIMAGE_EXTRACT_AND_RUN=1", SelfFile, "version", "--json" } : new[] { "version", "--json" }, out string o, 20000) != 0) return null; try { string v = Updater.Told(o); return Updater.Parse(v) is { } old && old < Updater.Current ? v : null; } catch (FormatException) { return null; } }
         /// <summary>런처 자신 지우기: 프로그램 · 메뉴 · 명령 · 자동 실행, data 면 설정 · 기록까지. 하지 못한 것을 돌려줌. 앱은 곧 끝낼 것</summary>
         public static List<string> RemoveSelf(bool data)
         {

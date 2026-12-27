@@ -64,6 +64,13 @@ namespace LauncherNow
         /// <summary>이 앱에서 고를 수 있는 버전 (리눅스 파일이 있는 것, 높은 것 먼저, 베타 포함). 다른 판은 Edition.Choices 로 다르게 물음</summary>
         public static async System.Threading.Tasks.Task<List<ReleaseInfo>> ChoicesAsync(AppEntry a) => ((Edition.Choices == null ? null : await Edition.Choices(a).ConfigureAwait(false)) ?? Catalog.Known(a)).Where(r => r.Match(a.AssetPattern) != null).OrderByDescending(r => r.Ver).ThenBy(r => r.Pre).ToList();
 
+        /// <summary>같은 버전인데 릴리스의 파일이 설치한 것과 다름: 설치할 때 적어 둔 SHA-256 과 릴리스의 것을 견줌 (앱이 옛 킷이라 스스로 모르는 것도 여기서 알게 됨)</summary>
+        public static bool Replaced(AppEntry a)
+        {
+            if (Of(a).Source != "now" || a.Latest?.Ver == null || a.Latest.Ver != a.InstalledVer || string.IsNullOrEmpty(a.LatestAssetSha)) return false;
+            var r = Record(a); var had = MiniJson.Str(r, "sha256"); return !string.IsNullOrEmpty(had) && MiniJson.Num(r, -1, "size") == new FileInfo(FileOf(a)).Length && !had.Equals(a.LatestAssetSha, StringComparison.OrdinalIgnoreCase);
+        }
+
         // ── 설치 기록 ──
         static string RecordPath(AppEntry a) => Path.Combine(DirOf(a), "app.json");
         public static Dictionary<string, object> Record(AppEntry a) { try { return File.Exists(RecordPath(a)) ? MiniJson.Obj(MiniJson.Parse(File.ReadAllText(RecordPath(a)))) : null; } catch (Exception ex) { Kit.Log("설치 기록 읽기 실패 " + a.Name + ": " + ex.Message); return null; } }
@@ -75,7 +82,7 @@ namespace LauncherNow
         static string Ask(AppEntry a, string file)
         {
             double st = Stamp(file); lock (Asked) if (Asked.TryGetValue(file, out var k) && k.stamp == st) return k.ver; string v = null;
-            if (Of(a).Cli) { var env = file.EndsWith(".AppImage") && !DesktopEntry.FuseOk ? new[] { "env", "APPIMAGE_EXTRACT_AND_RUN=1", file } : new[] { file }; if (Kit.Run(env[0], env.Skip(1).Concat(new[] { "version", "--json" }), out string o, 8000) == 0) try { v = MiniJson.Str(MiniJson.Parse(o.Substring(Math.Max(0, o.IndexOf('{')))), "version"); } catch (FormatException) { } }
+            if (Of(a).Cli) { var env = file.EndsWith(".AppImage") && !DesktopEntry.FuseOk ? new[] { "env", "APPIMAGE_EXTRACT_AND_RUN=1", file } : new[] { file }; if (Kit.Run(env[0], env.Skip(1).Concat(new[] { "version", "--json" }), out string o, 8000) == 0) v = Updater.Told(o); }
             lock (Asked) Asked[file] = (st, v); return v;
         }
         public static void Fill(AppEntry a)
