@@ -1,7 +1,16 @@
 {
-  "version": 50,
+  "version": 51,
   "flagNames": ["관리자 권한", "자동 실행", "런처에서 실행", "런처에서 관리", "런처에서 업데이트", "자체 자동 업데이트", "추가 테마", "클로드 에디션 테마", "CLI"],
   "apps": [
+    {
+      "id": "OneClickSet", "name": "OneClickSet", "repo": "kgy9948/OneClickSet", "color": "#147A52", "group": "pc",
+      "desc": "새 PC 준비 · Windows 설정 · 게임 최적화를 한 번에: 바뀌는 값을 먼저 보고, 한 번에 바꾸고, 한곳에서 되돌리기. 프로그램 122종 · 드라이버 · 기본 앱 삭제 · 게임 프로필", "descEn": "New PC setup, Windows settings and game tuning in one click: see every value first, change it at once, undo it from one place. 122 programs, drivers, built-in app removal and game profiles",
+      "flags": ["O:필수", "O:고를 때만", "O", "O", "O", "O", "O", "O", "O"],
+      "install": {"type": "setup", "asset": "^OneClickSet-[\\d.]+-Setup\\.exe$", "args": "/S"},
+      "key": "OneClickSet", "exe": "OneClickSet.exe", "cli": "OneClickSet",
+      "modify": [{"label": "메모리 경고 알림", "on": "alert on", "off": "alert off", "status": "alert status"}],
+      "site": "https://kgy9948.github.io/OneClickSet/"
+    },
     {
       "id": "ManageUp", "name": "ManageUp", "repo": "kgy9948/ManageUp", "color": "#2C7A2E", "group": "pc",
       "desc": "메모리와 저장 공간을 한곳에서: 사용량 · 누수 감시 · 앱 예산 · 자동 정리, 찌꺼기 · 중복 · 큰 파일 · 폴더 크기 · 되돌림 상자", "descEn": "Memory and storage in one place: usage, leak watch, app budgets, auto clean, junk, duplicates, large files, folder sizes and an undo box",
@@ -33,7 +42,7 @@
       "was": [{"name": "MemNow", "key": "MemNow", "exe": "MemNow.exe", "cli": "MemNow"}]
     },
     {
-      "id": "QSetNow", "name": "QuickSup", "repo": "kgy9948/QuickSup", "color": "#0B7470", "group": "pc",
+      "id": "QSetNow", "name": "QuickSup", "replacedBy": "OneClickSet", "repo": "kgy9948/QuickSup", "color": "#0B7470", "group": "pc",
       "desc": "윈도우 설치 후 필수 프로그램 122종(오픈 소스 다수) · 드라이버 설치, 블로트웨어(Edge · Copilot 등) 삭제, 게임 · 작업 · 사무용 최적화, 시작 프로그램 관리", "descEn": "Post-install setup: 122 essential apps (many open source), drivers, bloatware removal (Edge, Copilot…), Windows tuning presets and startup apps",
       "flags": ["O:필수", "X", "O", "O", "O", "O", "O", "O", "O"],
       "install": { "type": "setup", "asset": "^QuickSup-[\\d.]+-Setup\\.exe$", "args": "/S" },
@@ -274,7 +283,7 @@
       }
     },
     {
-      "id": "GOptiNow", "name": "GameSup", "repo": "kgy9948/GameSup", "color": "#147A52", "group": "pc",
+      "id": "GOptiNow", "name": "GameSup", "replacedBy": "OneClickSet", "repo": "kgy9948/GameSup", "color": "#147A52", "group": "pc",
       "desc": "게임 최적화 설정 34가지(일반 · 시스템 · 보안 · UAC)를 지금 값 · 권장 값 · 위험도와 함께 바꾸고 전부 되돌리기, 게임 프로필(우선순위 · 코어 · 전원) · 메모리 관리", "descEn": "34 game optimization settings (general, system, security and UAC) with current and recommended values and risk, all revertible; game profiles (priority, cores, power) and memory management",
       "flags": ["O:필수", "X", "O", "O", "O", "O", "O", "O", "O"],
       "install": { "type": "setup", "asset": "^GameSup-[\\d.]+-Setup\\.exe$", "args": "/S" },
