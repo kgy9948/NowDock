@@ -22,7 +22,7 @@ namespace LauncherNow
         public static Func<RegistryHive, RegistryView, RegistryKey> Open = RegistryKey.OpenBaseKey;
         public static Func<Environment.SpecialFolder, string> Folder = Environment.GetFolderPath;
         public static Func<string, string> Recycle = ToBin;
-        public static Func<List<Job>, Action<double, string>, CancellationToken, Task> Run = Ops.RunJobsAsync;
+        public static Func<List<Job>, Action<double, string>, CancellationToken, Task> Run = (js, p, ct) => Ops.RunJobsAsync(js, p, ct);
         public static bool Real = true;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FileOp { public IntPtr hwnd; public uint func; public string from, to; public ushort flags; public bool aborted; public IntPtr map; public string title; }

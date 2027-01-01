@@ -40,26 +40,28 @@ namespace LauncherNow
         public static async Task<string> DownloadAsync(AppEntry a, Action<double, string> progress, CancellationToken ct)
         {
             if (a.LatestAssetUrl == null) throw new InvalidOperationException(a.Name + " 은(는) 아직 받을 수 있는 릴리스가 없습니다.");
-            return await DownloadAsync(a, a.LatestAssetUrl, a.LatestAssetName, a.Latest.VerText, a.LatestAssetSize, progress, ct, a.LatestAssetSha);
+            return await DownloadAsync(a, a.LatestAssetUrl, a.LatestAssetName, a.Latest.VerText, a.LatestAssetSize, progress, ct, a.LatestAssetSha, a.Latest);
         }
 
         /// <summary>정해진 릴리스의 설치 파일 받기 (실험실 '이전 버전' 등)</summary>
-        /// <remarks>sha = 릴리스에 적힌 SHA-256 (모르면 null): 다르면 설치하지 않음</remarks>
-        public static async Task<string> DownloadAsync(AppEntry a, string url, string name, string ver, long size, Action<double, string> progress, CancellationToken ct, string sha = null)
+        /// <remarks>sha = 릴리스에 적힌 SHA-256. 모르면(null) rel 로 GitHub · 사이트에서 찾고, 그래도 모르면 받지 않음. 다르면 지우고 설치하지 않음</remarks>
+        public static async Task<string> DownloadAsync(AppEntry a, string url, string name, string ver, long size, Action<double, string> progress, CancellationToken ct, string sha = null, ReleaseInfo rel = null)
         {
-            string path = Path.Combine(DownDir, ver, name ?? Path.GetFileName(new Uri(url).LocalPath));
-            progress(0, a.Name + " v" + ver + " 받는 중…");
+            string bad = Trust.File(a, url); if (bad != null) throw new IOException(bad); name = name ?? Uri.UnescapeDataString(url.Substring(url.LastIndexOf('/') + 1)); if (!Trust.Name(name)) throw new IOException(I18n.T("이 앱의 릴리스에 올라온 파일이 아니라서 받지 않았습니다."));
+            string path = Path.Combine(DownDir, ver, name);
+            progress(0, a.Name + " v" + ver + " 받는 중…"); sha = sha ?? await Trust.DigestAsync(a, rel, name, url);
+            long free = FreeBytes(DownDir); if (free >= 0 && free < size + (50L << 20)) throw new IOException(I18n.F("받을 자리가 모자랍니다. {0} 드라이브에 {1} 남았습니다.", DownDir.Substring(0, Math.Min(2, DownDir.Length)), Kit.Size(free)));
             if (Edition.Download != null)
             {
                 var t = Edition.Download(a, url, path, ct);
                 while (await Task.WhenAny(t, Task.Delay(250)) != t) if (size > 0) try { var f = new FileInfo(path); if (f.Exists) progress(Math.Min(1, f.Length / (double)size) * 0.8, null); } catch (IOException) { }
                 if (await t)
                 {
-                    if (sha != null && await Task.Run(() => Protected.Sha(path)) != sha) { try { File.Delete(path); } catch (IOException) { } throw new IOException(I18n.T("받은 파일이 릴리스의 것과 달라 지웠습니다. 잠시 뒤 다시 해 보세요.")); }
+                    if (await Task.Run(() => Trust.Hash(path)) != sha) { try { File.Delete(path); } catch (IOException) { } throw new IOException(I18n.T("받은 파일이 릴리스의 것과 달라 지웠습니다. 잠시 뒤 다시 해 보세요.")); }
                     return path;
                 }
             }
-            await Updater.DownloadAsync(url, path, size, new Progress<double>(p => progress(p * 0.8, null)), ct, sha);
+            await Fetch.GetAsync(url, path, size, sha, p => progress(p * 0.8, null), ct);
             return path;
         }
 
@@ -111,19 +113,29 @@ namespace LauncherNow
             return free >= 0 && free < need ? I18n.F("{0} 드라이브에 자리가 모자랍니다. {1} 더 필요하고 {2} 남았습니다.", dir.Substring(0, Math.Min(2, dir.Length)), Kit.Size(need), Kit.Size(free)) : null;
         }
 
-        /// <summary>설치 또는 업데이트 작업 만들기 (받은 파일로)</summary>
-        public static Job InstallJob(AppEntry a, string file, bool interactive = false, bool? allUsers = null)
+        /// <summary>이 앱들을 받고 설치하면 자리가 얼마나 남나: 여유가 적은 드라이브마다 한 줄 (넉넉하면 null). 설치 전에 알리는 말이고, 정말 모자라면 앱마다 Room 이 막음</summary>
+        public static string Tight(IEnumerable<AppEntry> apps, long keep = 2L << 30)
         {
+            var need = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase); void Add(string dir, long n) { try { string r = Path.GetPathRoot(Path.GetFullPath(dir)); need[r] = (need.TryGetValue(r, out var x) ? x : 0) + n; } catch (Exception) { } }
+            foreach (var a in apps) { Add(DownDir, a.LatestAssetSize); Add(a.Installed && !string.IsNullOrEmpty(a.InstallDir) ? a.InstallDir : InstallTo.On ? InstallTo.Base : Environment.GetFolderPath(DefaultAllUsers ? Environment.SpecialFolder.ProgramFiles : Environment.SpecialFolder.LocalApplicationData), a.Installed ? 0 : a.LatestAssetSize * 3); }
+            var l = new List<string>(); foreach (var kv in need) { long free = FreeBytes(kv.Key); if (free >= 0 && free - kv.Value < keep) l.Add(I18n.F("{0} 드라이브에 {1} 만 남아 있습니다. 거의 차면 앱과 Windows 가 멈출 수 있으니 자리를 먼저 비우는 편이 좋습니다.", kv.Key.TrimEnd('\\'), Kit.Size(free))); } return l.Count == 0 ? null : string.Join("\n", l);
+        }
+
+        /// <summary>설치 또는 업데이트 작업 만들기 (받은 파일로)</summary>
+        /// <param name="sha">릴리스에 적힌 SHA-256. 작업자에게 이 값을 넘겨, 받은 뒤에 임시 폴더의 파일이 바뀌었으면 실행하지 않음</param>
+        public static Job InstallJob(AppEntry a, string file, bool interactive = false, bool? allUsers = null, string sha = null)
+        {
+            string hash = sha?.ToUpperInvariant() ?? Sha256(file);
             // 새로 설치 (창에서): 설치 프로그램의 창을 그대로 — 나만/모든 사용자 · 설치 위치 · 바탕 화면 · 자동 실행을 사용자가 고름 (UAC 는 설치 프로그램이 직접)
             // 설정에서 설치할 폴더를 정해 두었으면 묻지 않고 바로 그 아래에 (그 폴더를 쓸 수 없으면 설치 창으로)
             bool here = !a.Installed && a.InstallType == "setup" && InstallTo.On; string bad = here ? InstallTo.Problem(InstallTo.Base, !(allUsers ?? DefaultAllUsers)) : null;
             if (interactive && a.InstallType == "setup" && (!here || bad != null || InstallTo.Ask))
-                return new Job { Exe = file, Args = "/lang=" + (I18n.En ? "en" : "ko") + (here && bad == null ? (DefaultAllUsers ? " /allusers" : " /me") + InstallTo.Arg(a.NameNow) : ""), Hash = Sha256(file), Label = a.Name + " 설치", Elevate = false, Interactive = true, Timeout = 3 * 3600 * 1000 };
+                return new Job { Exe = file, Args = "/lang=" + (I18n.En ? "en" : "ko") + (here && bad == null ? (DefaultAllUsers ? " /allusers" : " /me") + InstallTo.Arg(a.NameNow) : ""), Hash = hash, Label = a.Name + " 설치", Elevate = false, Interactive = true, Timeout = 3 * 3600 * 1000 };
             if (a.InstallType == "exe")
-                return new Job { Exe = file, Args = a.InstallArgs, Hash = Sha256(file), Label = a.Name + " 설치", Elevate = false };
+                return new Job { Exe = file, Args = a.InstallArgs, Hash = hash, Label = a.Name + " 설치", Elevate = false };
             bool all = a.Installed ? a.AllUsers : allUsers ?? DefaultAllUsers;   // allUsers: 가져온 앱 목록에 적힌 위치
             if (bad != null) throw new InvalidOperationException(I18n.F("설정한 설치 폴더 {0} 을(를) 쓸 수 없습니다. ", InstallTo.Base) + I18n.T(bad));
-            return new Job { Exe = file, Args = a.InstallArgs + (all ? " /allusers" : " /me") + (here ? InstallTo.Arg(a.NameNow) + (InstallTo.Desktop ? " /desktop" : "") : SameDir(a)), Hash = Sha256(file), Label = a.Name + " 설치", Elevate = all && !Kit.IsAdmin };
+            return new Job { Exe = file, Args = a.InstallArgs + (all ? " /allusers" : " /me") + (here ? InstallTo.Arg(a.NameNow) + (InstallTo.Desktop ? " /desktop" : "") : SameDir(a)), Hash = hash, Label = a.Name + " 설치", Elevate = all && !Kit.IsAdmin };
         }
 
         /// <summary>업데이트 · 재설치는 지금 폴더에. 설치 프로그램은 다른 범위에 남은 옛 등록(폴더는 이미 없음)을 먼저 보고 기본 폴더에 새로 깔 수 있어서 직접 알려 줌</summary>
@@ -162,7 +174,8 @@ namespace LauncherNow
         }
 
         /// <summary>작업들 실행: 권한이 필요 없는 것은 바로, 필요한 것은 작업자 하나로 모아서</summary>
-        public static async Task RunJobsAsync(List<Job> jobs, Action<double, string> progress, CancellationToken ct)
+        /// <param name="gate">잠시 멈춤: 설치 하나가 끝난 뒤에 멈춤</param><param name="on">작업을 시작하고 끝낼 때마다</param>
+        public static async Task RunJobsAsync(List<Job> jobs, Action<double, string> progress, CancellationToken ct, Gate gate = null, Action<Job, bool> on = null)
         {
             var plain = jobs.Where(j => !j.Elevate).ToList();
             var elev = jobs.Where(j => j.Elevate).ToList();
@@ -171,15 +184,15 @@ namespace LauncherNow
             {
                 foreach (var j in plain)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    progress(0.8 + 0.2 * i++ / jobs.Count, j.Label + " 중…");
-                    await Task.Run(() => RunOne(j));
+                    if (gate != null) await gate.WaitAsync(ct); ct.ThrowIfCancellationRequested();
+                    progress(0.8 + 0.2 * i++ / jobs.Count, j.Label + " 중…"); on?.Invoke(j, true);
+                    await Task.Run(() => RunOne(j)); on?.Invoke(j, false);
                 }
                 if (elev.Count > 0)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    progress(0.85, "관리자 권한 요청 중 (UAC)…");
-                    await Task.Run(() => RunElevated(elev));
+                    if (gate != null) await gate.WaitAsync(ct); ct.ThrowIfCancellationRequested();
+                    progress(0.85, "관리자 권한 요청 중 (UAC)…"); foreach (var j in elev) on?.Invoke(j, true);
+                    await Task.Run(() => RunElevated(elev)); foreach (var j in elev) on?.Invoke(j, false);
                 }
             }
             finally { foreach (var j in jobs) Kit.Log(j.Label + ": " + j.Exe + " " + j.Args + " → " + (j.Code == int.MinValue ? "안 함" : j.Code.ToString())); }

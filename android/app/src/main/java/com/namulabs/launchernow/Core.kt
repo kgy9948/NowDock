@@ -19,6 +19,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -59,7 +60,7 @@ data class AppItem(
 }
 
 data class Release(val tag: String, val version: List<Int>?, val apkUrl: String?, val apkName: String?, val apkSize: Long, val error: String? = null, val notes: String = "",
-    /** 파일의 SHA-256 (소문자 16진수, 모르면 null) */ val sha256: String? = null) {
+    /** 파일의 SHA-256 (소문자 16진수, 모르면 null) */ val sha256: String? = null, /** 사전 릴리스 */ val beta: Boolean = false) {
     val versionText get() = version?.joinToString(".") ?: tag
 }
 
@@ -128,9 +129,11 @@ object Store {
         // 받아 둔 카탈로그가 내장본보다 새 판이면 그것, 아니면 내장본
         val builtIn = ctx.assets.open("catalog.json").bufferedReader().use { it.readText() }
         val cached = p.getString("catalog", null)
-        val use = if (cached != null && JSONObject(cached).optInt("version") > JSONObject(builtIn).optInt("version")) cached else builtIn
+        val use = if (cached != null && runCatching { JSONObject(cached).optInt("version") > JSONObject(builtIn).optInt("version") && parse(cached).isNotEmpty() }.getOrDefault(false)) cached else builtIn   // 받아 둔 것이 깨졌으면 내장본
         setCatalog(parse(use))
-        File(ctx.cacheDir, "apk").listFiles()?.forEach { it.delete() }
+        // 받은 파일은 지우되, 받다 만 조각은 이틀 동안 두어 이어 받게
+        File(ctx.cacheDir, "apk").listFiles()?.forEach { if (!it.name.endsWith(".part") || System.currentTimeMillis() - it.lastModified() > 2 * 86400_000L) it.delete() }
+        Tries.load()
     }
 
     fun saveTheme(v: String) { theme = v; p.edit().putString("theme", v).apply() }
@@ -171,6 +174,32 @@ object Store {
         val v = skips[id] ?: p.getString("skip.$id", "")!!.also { skips[id] = it }
         return r?.version != null && v.isNotEmpty() && v == r.versionText
     }
+    fun skipOf(id: String): String = skips[id] ?: p.getString("skip.$id", "")!!
+
+    // ── 앱마다 정식/베타: channel.<앱> = beta · normal (없으면 실험실의 '베타 받기'대로) ──
+    private val channels = mutableStateMapOf<String, String>()
+    fun channel(id: String): String? = (channels[id] ?: p.getString("channel.$id", "")!!).ifEmpty { null }
+    fun setChannel(id: String, v: String?) { channels[id] = v ?: ""; p.edit().apply { if (v == null) remove("channel.$id") else putString("channel.$id", v) }.apply() }
+    fun beta(id: String): Boolean = when (channel(id)) { "beta" -> true; "normal" -> false; else -> lab("beta") }
+
+    // ── 새 소식 ──
+    /** 저장소 → 마지막으로 받은 최근 릴리스들 (달라진 점을 보이는 데 씀) */
+    private val lists = HashMap<String, org.json.JSONArray>()
+    private val unpicked = mutableStateListOf<String>()
+    fun picked(id: String) = id !in unpicked && (!skipped(id, releases[id]) || "+$id" in unpicked)
+    fun pick(id: String, on: Boolean) { unpicked.remove(id); unpicked.remove("+$id"); if (!on) unpicked.add(id) else if (skipped(id, releases[id])) unpicked.add("+$id") }
+    /** 새 버전이 나온 앱 (건너뛴 것은 뒤에) */
+    fun newsApps(): List<AppItem> = apps.filter { a -> val have = a.pkg?.let { installed[it] }; val r = releases[a.id]; have != null && r?.apkUrl != null && newer(r.version, parseVersion(have)) }.sortedBy { skipped(it.id, releases[it.id]) }
+    fun newsOf(a: AppItem): News = lists[a.repo]?.let { NewsText.since(it, a.apkPattern, parseVersion(installed[a.pkg]), releases[a.id]?.version) } ?: News(emptyList(), null)
+    /** 오래된 목록을 대신 쓰는 중이면 그 말 */
+    var oldNote by mutableStateOf<String?>(null); private set
+    /** 자리가 거의 없으면 그 말 */
+    fun tight(ctx: Context, l: List<AppItem>): String? { val need = l.sumOf { releases[it.id]?.apkSize ?: 0L } * 3; val free = ctx.cacheDir.usableSpace; return if (free - need < 500_000_000L) t("이 기기에 " + android.text.format.Formatter.formatShortFileSize(ctx, free) + " 만 남아 있습니다. 먼저 자리를 비우는 편이 좋습니다.", "Only " + android.text.format.Formatter.formatShortFileSize(ctx, free) + " left on this device. It is better to free some space first.") else null }
+    /** 정식/베타를 바꾼 뒤: 받아 둔 목록에서 다시 고름 (인터넷 없이) */
+    fun rethink() {
+        for (a in apps.filter { it.mobile }) { val l = lists[a.repo] ?: continue; if (a.editions.isEmpty()) releases[a.id] = choose(a.repo, l, a.apkPattern, beta(a.id)) else for (e in a.editions) releases["${a.id}/${e.id}"] = choose(a.repo, l, e.apkPattern, beta(a.id)) }
+        syncEditions()
+    }
     fun setSkip(id: String, ver: String?) { skips[id] = ver ?: ""; p.edit().apply { if (ver == null) remove("skip.$id") else putString("skip.$id", ver) }.apply() }
 
     /** 업데이트가 있는 폰 앱 (건너뛴 버전 빼고) */
@@ -190,21 +219,31 @@ object Store {
     suspend fun startUpdateAll(ctx: Context) = startQueue(ctx, updatable().map { it.id })
     /** 여러 앱을 차례로 설치 · 업데이트 */
     suspend fun startQueue(ctx: Context, ids: List<String>) {
-        updateQueue.clear(); if (ids.isEmpty() || Variant.cur.installAll(ctx, ids)) return
+        held = false; failedIds.clear(); updateQueue.clear(); if (ids.isEmpty() || Variant.cur.installAll(ctx, ids)) return
         batch = ids.size > 1; failed.clear(); asked = false; updateQueue.addAll(ids); continueUpdateAll(ctx)
     }
-    fun stopUpdateAll() { updateQueue.clear() }
+    fun stopUpdateAll() { updateQueue.clear(); if (progress.isNotEmpty()) { quit = true; stopNow = true }; held = false }
+    /** 잠시 멈춤: 받던 것을 끊고 받은 조각은 둠 */
+    var held by mutableStateOf(false); private set
+    @Volatile private var stopNow = false; @Volatile private var quit = false
+    /** 받지 못한 앱 (새 소식의 '못 한 것만 다시') */
+    val failedIds = mutableStateListOf<String>()
+    fun hold() { held = true; if (progress.isNotEmpty()) stopNow = true }
+    fun resume(ctx: Context) { held = false; stopNow = false; work.launch { continueUpdateAll(ctx) } }
+    private class Stopped : java.io.IOException("stopped")
     /** 차례로 하다가 받지 못한 앱 */
     private val failed = mutableListOf<String>()
     private var asked = false
     suspend fun continueUpdateAll(ctx: Context) {
-        if (progress.isNotEmpty()) return
+        if (progress.isNotEmpty() || held) return
         // 설치 허용이 아직이면 그것부터 (첫 앱을 잃지 않게). 켜지 않고 돌아왔으면 그만둠
         if (updateQueue.isNotEmpty() && !allowed(ctx, !asked)) { if (asked) updateQueue.clear(); asked = true; return }
         while (updateQueue.isNotEmpty()) {
             val next = updateQueue.removeAt(0); val r = releases[next] ?: continue
             if (installHere(ctx, next, r)) return   // 설치 화면이 열림 → 돌아오면 다음 앱
-            failed.add(apps.firstOrNull { it.id == next }?.name ?: next)   // 하나를 받지 못해도 나머지는 이어 감
+            if (held) { updateQueue.add(0, next); return }   // 잠시 멈춤: 이 앱부터 이어서
+            if (quit) { quit = false; break }
+            failedIds.add(next); failed.add(apps.firstOrNull { it.id == next }?.name ?: next)   // 하나를 받지 못해도 나머지는 이어 감
         }
         if (failed.isNotEmpty()) { status = t("받지 못한 앱: ", "Couldn't download: ") + failed.joinToString(", ") + (status?.let { " · $it" } ?: ""); failed.clear() }
     }
@@ -231,8 +270,12 @@ object Store {
                 }.filter { it.id.isNotEmpty() && it.pkg.isNotEmpty() },
                 replaces = (m?.optJSONArray("replaces") ?: o.optJSONArray("replaces")).let { r -> if (r == null) emptyList() else (0 until r.length()).map { r.optString(it) }.filter { it.matches(Regex("[A-Za-z][\\w.]*")) } },
                 replacedBy = o.optString("replacedBy").ifEmpty { null })
-        }.filter { it.id.isNotEmpty() }
+        }.filter { a -> Regex("[\\w-]{1,60}").matches(a.id) && ours(a.repo) && a.allPkgs.all { Regex("[A-Za-z]\\w*(\\.\\w+)+").matches(it) } && (a.basePkg == null || a.baseApk != null || a.editions.isNotEmpty()) }   // 받은 목록이라도 저장소 · 패키지가 이상한 것은 뺌
     }
+    /** 우리 계정의 저장소인가 */
+    internal fun ours(repo: String) = Regex("kgy9948/[A-Za-z0-9][\\w.-]*", RegexOption.IGNORE_CASE).matches(repo) && ".." !in repo
+    /** 이 저장소의 릴리스에 올린 파일의 주소인가 (비공개 저장소는 GitHub API 의 파일 주소) */
+    internal fun fromRepo(url: String, repo: String): Boolean { val r = Regex.escape(repo); return ours(repo) && ".." !in url && (Regex("https://github\\.com/$r/releases/download/[^/?#\\\\]+/[^/?#\\\\]+", RegexOption.IGNORE_CASE).matches(url) || Regex("https://api\\.github\\.com/repos/$r/releases/assets/\\d+", RegexOption.IGNORE_CASE).matches(url)) }
 
     private fun regex(s: String) = runCatching { Regex(s, RegexOption.IGNORE_CASE) }.getOrNull()
 
@@ -260,7 +303,7 @@ object Store {
         // 릴리스는 앱마다 (ServerNow · ClientNow 처럼 한 저장소에 APK 가 여럿이어도 각자 맞는 것). 같은 저장소는 한 번만 묻는다
         // 판이 있는 앱은 판마다 "앱/판" (같은 저장소라 한 번만 묻는다)
         val keys = apps.filter { it.mobile }.flatMap { a -> if (a.editions.isEmpty()) listOf(a.id) else a.editions.map { "${a.id}/${it.id}" } } + SELF
-        val fetched = HashMap<String, org.json.JSONArray?>()
+        val fetched = HashMap<String, org.json.JSONArray?>(); val stale = HashMap<String, org.json.JSONArray>(); var made = 0L; oldNote = null
         // 먼저 사이트의 releases.json (모든 저장소의 최근 릴리스 · GitHub API 시간당 60회 한도와 무관). 없으면 저장소마다 API 로
         withContext(Dispatchers.IO) {
             runCatching {
@@ -270,7 +313,8 @@ object Store {
                         val repos = m.optJSONObject("repos")
                         // 3시간보다 오래된 목록은 믿지 않는다 (자동 갱신이 멈췄을 때) → 저장소마다 API 로
                         val fresh = System.currentTimeMillis() / 1000 - m.optLong("generated") < 3 * 3600
-                        if (repos != null && fresh) for (name in repos.keys()) fetched["kgy9948/$name"] = repos.getJSONArray(name)
+                        if (repos != null) for (name in repos.keys()) (repos.optJSONArray(name) ?: continue).let { if (fresh) fetched["kgy9948/$name"] = it else stale["kgy9948/$name"] = it }
+                        made = m.optLong("generated")
                     }
                 }
             }
@@ -282,12 +326,16 @@ object Store {
             val repo = if (key == SELF) Variant.cur.selfRepo else app!!.repo
             val pattern = if (key == SELF) Variant.cur.selfApk
                 else if (key.contains('/')) app!!.editions.first { it.id == key.substringAfter('/') }.apkPattern else app!!.apkPattern
-            val r = latest(repo, pattern, fetched)
+            var r = latest(repo, pattern, fetched, app != null && beta(app.id) || app == null && lab("beta"))
+            // GitHub 이 답하지 않으면 오래된 목록이라도 (그렇다고 알림)
+            val old = if (r.error != null) stale[repo] else null
+            if (old != null) { r = choose(repo, old, pattern, app != null && beta(app.id)); lists[repo] = old; oldNote = t("GitHub 이 지금은 답하지 않아 ", "GitHub isn't answering right now, so this is the list made at ") + android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", made * 1000) + t(" 에 만든 목록을 보여 줍니다. 그 뒤에 나온 버전은 아직 안 보일 수 있습니다.", ". Versions released since then may be missing.") }
+            fetched[repo]?.let { lists[repo] = it }
             // 잠깐 끊긴 것 때문에 알고 있던 새 버전까지 잊지 않음
             if (r.error == null || releases[key]?.takeIf { it.error == null } == null) releases[key] = r
             if (r.error == null) { checkErrors.remove(key); p.edit().putLong("rel.at.$key", System.currentTimeMillis()).apply() } else checkErrors[key] = r.error
         }
-        syncEditions()
+        syncEditions(); Tries.look(apps.filter { it.mobile }, { installed[it] }) { a, was, now -> lists[a.repo]?.let { NewsText.since(it, a.apkPattern, was, now) } }
         if (checkErrors.isEmpty()) checkedAt = System.currentTimeMillis()
         else if (force) status = t("새 버전을 확인하지 못했습니다: ", "Couldn't check for new versions: ") + checkErrors.values.first()
         for (a in apps) if (!icons.containsKey(a.id)) Variant.cur.icon(ctx, a)?.let { icons[a.id] = it }
@@ -324,7 +372,7 @@ object Store {
      * 저장소의 최근 릴리스들에서 패턴이 맞는 APK 중 가장 높은 버전.
      * (PC 앱만 새로 낸 릴리스가 '최신'이어도, 그 전 릴리스의 APK 를 찾는다 — LauncherNow 자신도 마찬가지)
      */
-    private suspend fun latest(repo: String, pattern: Regex?, memo: HashMap<String, org.json.JSONArray?>): Release = withContext(Dispatchers.IO) {
+    private suspend fun latest(repo: String, pattern: Regex?, memo: HashMap<String, org.json.JSONArray?>, beta: Boolean): Release = withContext(Dispatchers.IO) {
         Variant.cur.repoError(repo, 0)?.let { return@withContext Release("", null, null, null, 0, it) }
         try {
             val list = if (memo.containsKey(repo)) memo[repo] ?: return@withContext Release("", null, null, null, 0, "HTTP") else {
@@ -337,22 +385,25 @@ object Store {
                 }
                 memo[repo] = got; got
             }
-            var best: Release? = null; var firstTag = ""
-            for (k in 0 until list.length()) {
-                val j = list.getJSONObject(k)
-                if (j.optBoolean("draft") || (j.optBoolean("prerelease") && !lab("beta"))) continue   // 🧪 베타 받기: 사전 릴리스도
-                val tag = j.optString("tag_name"); if (firstTag.isEmpty()) firstTag = tag
-                val assets = j.optJSONArray("assets") ?: continue
-                for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i); val n = a.optString("name")
-                    if (pattern?.matches(n) == true || (pattern == null && n.endsWith(".apk", true))) {
-                        val r = Release(tag, parseVersion(n) ?: parseVersion(tag), Variant.cur.assetUrl(repo, a), n, a.optLong("size"), notes = j.optString("body"), sha256 = sha256Of(a))
-                        if (best == null || newer(r.version, best!!.version)) best = r
-                    }
-                }
-            }
-            best ?: Release(firstTag, null, null, null, 0)
+            choose(repo, list, pattern, beta)
         } catch (e: Exception) { Release("", null, null, null, 0, e.message ?: e.javaClass.simpleName) }
+    }
+    /** 릴리스들에서 이 앱의 가장 높은 APK (베타는 받겠다고 했을 때만) */
+    internal fun choose(repo: String, list: org.json.JSONArray, pattern: Regex?, beta: Boolean): Release {
+        var best: Release? = null; var firstTag = ""
+        for (k in 0 until list.length()) {
+            val j = list.optJSONObject(k) ?: continue; val pre = j.optBoolean("prerelease")
+            if (j.optBoolean("draft") || (pre && !beta)) continue
+            val tag = j.optString("tag_name"); if (firstTag.isEmpty()) firstTag = tag
+            val assets = j.optJSONArray("assets") ?: continue
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i); val n = a.optString("name")
+                if (!Regex("[\\w .+()-]{1,120}").matches(n) || pattern?.matches(n) != true) continue
+                val r = Release(tag, parseVersion(n) ?: parseVersion(tag), Variant.cur.assetUrl(repo, a), n, a.optLong("size"), notes = j.optString("body"), sha256 = sha256Of(a), beta = pre)
+                if (best == null || newer(r.version, best.version) || r.version == best.version && best.beta && !pre) best = r
+            }
+        }
+        return best ?: Release(firstTag, null, null, null, 0)
     }
 
     internal suspend fun loadIcon(ctx: Context, id: String): Bitmap? = withContext(Dispatchers.IO) {
@@ -477,21 +528,31 @@ object Store {
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             if (cm.isActiveNetworkMetered) { status = t("실험실 'Wi‑Fi 에서만 받기'가 켜져 있어 지금 연결(데이터 요금이 드는 연결)로는 받지 않습니다", "Labs 'Download on Wi‑Fi only' is on, so nothing is downloaded on this metered connection"); updateQueue.clear(); return null }
         }
-        status = null; progress[key] = 0
+        val repo = if (key == SELF) Variant.cur.selfRepo else apps.firstOrNull { it.id == key.substringBefore('/') }?.repo ?: ""
+        if (r.sha256 == null) { status = t("이 파일이 진짜인지 확인할 값(SHA-256)을 받지 못해 설치하지 않았습니다. 잠시 뒤 다시 해 보세요.", "Not installed: the value that proves the file is genuine (SHA-256) could not be read. Try again in a moment."); return null }
+        if (!fromRepo(url, repo) && Variant.cur.oldRepos(repo).none { fromRepo(url, it) }) { status = t("이 앱의 릴리스에 올라온 파일이 아니라서 받지 않았습니다.", "Not downloaded: the file does not come from this app's releases."); return null }
+        if (r.apkSize > 0 && ctx.cacheDir.usableSpace < r.apkSize * 2 + 50_000_000L) { status = t("자리가 모자라 받지 않았습니다. 먼저 기기의 자리를 비워 주세요.", "Not enough space to download. Free some space on the device first."); return null }
+        status = null; progress[key] = 0; stopNow = false
         val file = try {
             withContext(Dispatchers.IO) {
                 val dir = File(ctx.cacheDir, "apk").apply { mkdirs() }
                 val f = File(dir, r.apkName ?: "$key.apk")
-                val part = File(dir, f.name + ".part")
-                http.newCall(Request.Builder().url(url).header("User-Agent", "LauncherNow-Android").build()).execute().use { resp ->
-                    if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
+                val part = File(dir, f.name + "." + r.sha256.take(12) + ".part")   // 확인 값이 이름에 들어 있어 다른 판의 조각과 섞이지 않음
+                if (r.apkSize > 0 && part.length() > r.apkSize) part.delete()
+                for (attempt in 0..1) {
+                val have = part.length(); if (have > 0 && have == r.apkSize) { if (sha256(part) == r.sha256) break; part.delete(); continue }
+                http.newCall(Request.Builder().url(url).header("User-Agent", "LauncherNow-Android").apply { if (have > 0) header("Range", "bytes=$have-") }.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) { if (resp.code == 416) part.delete(); throw java.io.IOException("HTTP ${resp.code}") }
+                    val on = resp.code == 206 && resp.header("Content-Range")?.startsWith("bytes $have-") == true   // 이어 주지 않는 서버면 처음부터
+                    if (resp.code == 206 && !on) { part.delete(); throw java.io.IOException("206") }
                     val body = resp.body ?: throw java.io.IOException("empty")
-                    val total = body.contentLength().takeIf { it > 0 } ?: r.apkSize
-                    var done = 0L; var lastP = -1
+                    val total = body.contentLength().takeIf { it > 0 }?.let { if (on) it + have else it } ?: r.apkSize
+                    var done = if (on) have else 0L; var lastP = -1
                     body.byteStream().use { inp ->
-                        part.outputStream().use { out ->
+                        java.io.FileOutputStream(part, on).use { out ->
                             val buf = ByteArray(64 * 1024)
                             while (true) {
+                                if (stopNow) throw Stopped()
                                 val n = inp.read(buf); if (n < 0) break
                                 out.write(buf, 0, n); done += n
                                 if (total > 0) { val pc = (done * 100 / total).toInt(); if (pc != lastP) { lastP = pc; withContext(Dispatchers.Main) { progress[key] = pc } } }
@@ -501,10 +562,16 @@ object Store {
                     if (total > 0 && done != total) throw java.io.IOException(t("받은 크기가 맞지 않습니다", "Size mismatch") + " ($done / $total)")
                 }
                 // 릴리스에 적힌 확인 값과 다르면 설치 화면에 넘기지 않음
-                if (r.sha256 != null && sha256(part) != r.sha256) { part.delete(); throw java.io.IOException(t("받은 파일이 릴리스의 것과 달라 지웠습니다", "The file doesn't match the release, so it was deleted")) }
+                if (sha256(part) == r.sha256) break; part.delete()
+                if (have == 0L || attempt == 1) throw java.io.IOException(t("받은 파일이 릴리스의 것과 달라 지웠습니다", "The file doesn't match the release, so it was deleted"))
+                }   // 이어 받은 것이 맞지 않으면 처음부터 한 번 더
+                val got = ctx.packageManager.getPackageArchiveInfo(part.path, 0)?.packageName; val want = if (key == SELF) listOf(ctx.packageName.removeSuffix(".debug")) else apps.firstOrNull { it.id == key.substringBefore('/') }?.allPkgs ?: emptyList()
+                if (got != null && want.isNotEmpty() && got !in want) { part.delete(); throw java.io.IOException(t("받은 파일이 이 앱이 아니어서 지웠습니다", "The file isn't this app, so it was deleted")) }
                 f.delete(); if (!part.renameTo(f)) throw java.io.IOException("rename")
                 f
             }
+        } catch (e: Stopped) {
+            stopNow = false; progress.remove(key); return null
         } catch (e: Exception) {
             progress.remove(key); status = t("받지 못했습니다: ", "Download failed: ") + (e.message ?: e.javaClass.simpleName); return null
         }

@@ -9,7 +9,10 @@
 
 ## 기능
 - Now 시리즈 앱 설치 · 업데이트(모두 업데이트) · 재설치 · 제거 · 수정 · 실행
-- 모든 사용자용 설치는 관리자 권한 요청 한 번 (여러 앱도 한 번), 받은 파일 SHA-256 확인
+- **새 소식**: 쓰는 버전 뒤로 달라진 점을 앱마다 보고, 고른 것만 한꺼번에 업데이트 (잠시 멈춤 · 이어서 · 못 한 것만 다시)
+- **써 볼 것**: 업데이트했지만 아직 써 보지 않은 것. 문제가 있으면 전 버전으로 되돌리기
+- 앱마다 정식만 / 베타도, 다른 버전 설치, 차림 파일로 다른 PC · 리눅스 · 폰에 옮기기
+- 모든 사용자용 설치는 관리자 권한 요청 한 번 (여러 앱도 한 번), 그 앱의 저장소에서 받은 SHA-256 이 맞는 파일만 설치
 - 마인크래프트 팩(TINP) 설치: 공식 · Prism · MultiMC · CurseForge · Modrinth · ATLauncher · GDLauncher 또는 직접 고른 런처의 인스턴스에 세계를 넣고, 리소스팩은 그 세계에서만 켬
 - 앱 연결 자동 설정: Claude Code ↔ PingMen · Rewynd ↔ TapDeck ↔ PingMen
 - 앱 검색 · 변경 내역 보기 · 이 업데이트 건너뛰기 · 앱 목록 내보내기/가져오기 (새 PC 로 옮기기)
@@ -24,10 +27,14 @@
 ## CLI
 ```
 nowdock list                 # 설치한 버전 · 최신 · 업데이트 (--json, --offline)
-nowdock install PackRat MemUp
+nowdock install PackRat RackUp
 nowdock update --all
-nowdock uninstall QuickSup -y
-nowdock export apps.json     # 설치한 앱 목록 저장
+nowdock uninstall PackRat -y
+nowdock news                 # 쓰는 버전 뒤로 달라진 점
+nowdock back PackRat         # 바로 전 버전으로
+nowdock channel PackRat beta # 이 앱은 베타도 (normal · default)
+nowdock tries                # 아직 써 보지 않은 것
+nowdock export apps.json     # 앱 목록 · 고른 것 · 설정 저장
 nowdock import apps.json     # 새 PC 에서 한 번에 설치
 nowdock labs revert          # 실험 기능 모두 끄고 바꾼 시스템 값 되돌리기
 ```
@@ -50,7 +57,7 @@ AppImage · deb · rpm · pacman · tar.gz (x64 · arm64). 리눅스 앱이 있�
 공용 코드 `src\Kit` 는 NowKit(NAMU.LABS 공용 UI · 업데이트 · CLI)에서 옵니다.
 
 ## English
-NowDock installs, updates, reinstalls and removes Now series apps from their GitHub releases, asks for admin rights only once per batch, wires up apps that work together, and has a CLI (list, install, update --all, uninstall). Double-click an app in the list (or press Enter) to open it. Windows 10/11, ~0.4 MB, no runtime to install.
+NowDock installs, updates, reinstalls and removes Now series apps from their GitHub releases, asks for admin rights only once per batch, wires up apps that work together, and has a CLI (list, install, update --all, uninstall). Double-click an app in the list (or press Enter) to open it. **What's new** shows what changed in each app since the version you have and updates just the ones you tick, with pause, continue and retry. **To try** keeps what you haven't tried yet, and you can go back to the version before. Betas are a choice per app, and one file moves your set to another PC, Linux or a phone. Windows 10/11, ~0.4 MB, no runtime to install.
 
 **Linux (NowDock L)**: AppImage, deb, rpm, pacman and tar.gz for x64 and arm64. Installs, updates and opens the Now apps that have a Linux version, without root ([linux/README.md](linux/README.md)).
 

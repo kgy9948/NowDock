@@ -171,7 +171,7 @@ namespace LauncherNow
 
         public MainForm() : base(1080, 720)
         {
-            bool own = false; EditionPages(ref own); if (!own) { AddPage("mine", "내 앱", "\uE80F", BuildMine); AddPage("browse", "둘러보기", "\uE719", BuildBrowse); }
+            bool own = false; EditionPages(ref own); if (!own) { AddPage("mine", "내 앱", "\uE80F", BuildMine); AddPage("news", "새 소식", "\uE789", BuildNews); AddPage("browse", "둘러보기", "\uE719", BuildBrowse); }
             AddPage("links", "연결", "", BuildLinks);
             AddFillPage("updates", "업데이트 기록", "", BuildHistory);
             ExtraSettings = BuildLauncherSettings;
@@ -204,6 +204,7 @@ namespace LauncherNow
                 Prewarm.Start();   // 🧪 앱 미리 읽기 (꺼져 있으면 아무것도 안 함)
                 await Catalog.FetchRemoteAsync();
                 await Catalog.FetchReleasesAsync(false);
+                if (!IsDisposed) TellUnfinished();
                 if (Kit.GetBool("apps.autoupdate", false) && !IsDisposed) { var ups = Catalog.Apps.Where(a => a.WantsUpdate).ToList(); if (ups.Count > 0) await Do(ups, "update", null, true); }
                 if (FirstRun.HasWork && !IsDisposed) await AfterWizard();
             };
@@ -226,6 +227,7 @@ namespace LauncherNow
                 if (skipped.Count > 0 && !IsDisposed) Dialogs.Info(this, I18n.F("받을 수 있는 릴리스가 없어 건너뛰었습니다: {0}", string.Join(", ", skipped)) + (Catalog.CheckError != null ? "\n\n" + I18n.F("새 버전을 확인하지 못했습니다. {0}", I18n.T(Catalog.CheckError)) : ""));
             }
             if (imp && !IsDisposed) await ImportList();
+            var sc = FirstRun.ImportScopes; FirstRun.ImportScopes = null; if (sc?.Count > 0 && !IsDisposed) await Do(Catalog.Apps.Where(a => sc.ContainsKey(a.Id) && !a.Installed && a.Released).ToList(), "import", sc);
         }
 
         /// <summary>설정 › '처음 설정 다시…'</summary>
@@ -267,9 +269,11 @@ namespace LauncherNow
             if (InvokeRequired) { try { BeginInvoke(new Action(OnCatalog)); } catch { } return; }
             if (AppRow.JustPressed) { _catKey = null; CatalogSoon(); return; }   // 더블클릭하는 사이에 줄이 바뀌지 않게 조금 뒤에
             _catKey = CatalogKey();
-            if (Page == "mine" || Page == "browse" || Page == "links") RefreshKeepScroll(); EditionCatalog();
+            LookNews();
+            if (Page == "mine" || Page == "browse" || Page == "links" || Page == "news") RefreshKeepScroll(); EditionCatalog();
             int n = Catalog.Apps.Count(a => a.WantsUpdate);
             var ni = Nav.Items.FirstOrDefault(i => i.Key == "mine"); if (ni != null) ni.Text = n > 0 ? I18n.T("내 앱") + " (" + n + ")" : "내 앱";
+            var nn = Nav.Items.FirstOrDefault(i => i.Key == "news"); if (nn != null) nn.Text = n > 0 ? I18n.T("새 소식") + " (" + n + ")" : "새 소식";
             Nav.Invalidate();
         }
 
@@ -358,7 +362,7 @@ namespace LauncherNow
             m.Items.Add(I18n.T("변경 내역 보기…"), null, (s, e) => NotesDialog(a)).Enabled = a.Latest != null && a.Latest.Error == null;
             if (a.HasUpdate && !a.Skipped) m.Items.Add(I18n.F("이 업데이트 건너뛰기 (v{0})", a.Latest.VerText), null, (s, e) => { Kit.Set("skip." + a.Id, a.Latest.VerText); OnCatalog(); });
             if (a.Skipped) m.Items.Add(I18n.T("건너뛴 업데이트 다시 알리기"), null, (s, e) => { Kit.Set("skip." + a.Id, null); OnCatalog(); });
-            EditionMenu(m, a, false);
+            NewsMenu(m, a); EditionMenu(m, a, false);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(I18n.T("제거"), null, async (s, e) => { if (Dialogs.Confirm(this, a.Name + " 을(를) 제거할까요?\n\n설정 파일은 남겨 둡니다 (다시 설치하면 그대로 이어집니다).", "제거", "취소", true)) await Do(new List<AppEntry> { a }, "uninstall"); });
             EditionMenu(m, a, true);
@@ -419,47 +423,55 @@ namespace LauncherNow
         }
 
         /// <summary>업데이트 결과 띠: 바꾼 앱 · 켠 앱, 켜지 않은 것이 있으면 '열기'</summary>
-        void ShowUpdated(List<AppEntry> good, AfterResult res, Dictionary<string, RunState> was, string more = "")
+        void ShowUpdated(List<AppEntry> good, AfterResult res, Dictionary<string, RunState> was, string more = "", bool back = false)
         {
-            string text = I18n.F("업데이트했습니다: {0}", string.Join(", ", good.Select(a => a.Name))) + (res.Text.Length > 0 ? " · " + res.Text : "") + more; var close = ("닫기", (Action)(() => Banner(null)), false);
+            string text = (back ? I18n.F("버전을 바꿨습니다: {0}", string.Join(", ", good.Select(a => a.Name + " v" + a.InstalledVersion))) : I18n.F("업데이트했습니다: {0}", string.Join(", ", good.Select(a => a.Name)))) + (res.Text.Length > 0 ? " · " + res.Text : "") + more; var close = ("닫기", (Action)(() => Banner(null)), false);
             if (res.Offer.Count == 0) Banner(text, close); else Banner(text, (res.Offer.Count == 1 ? I18n.F("{0} 열기", res.Offer[0].Name) : I18n.F("{0}개 열기", res.Offer.Count), () => { Banner(null); AfterUpdate.Open(res, was); }, true), close);
         }
 
         /// <summary>설치 · 업데이트 · 재설치 · 제거 (여러 앱 한꺼번에, 관리자 권한은 한 번)</summary>
         /// <param name="scopes">op "import": 앱 아이디 → 모든 사용자로 설치할지 (가져온 목록 그대로, 설치 창 없이)</param>
-        async Task Do(List<AppEntry> apps, string op, Dictionary<string, bool> scopes = null, bool auto = false)
+        /// <param name="picks">op "back": 앱 아이디 → 설치할 릴리스</param>
+        async Task Do(List<AppEntry> apps, string op, Dictionary<string, bool> scopes = null, bool auto = false, Dictionary<string, ReleaseInfo> picks = null)
         {
             foreach (var mc in apps.Where(a => a.IsMc).ToList()) await McDo(mc, op);
             apps = apps.Where(a => !a.IsMc).ToList();
-            if (op == "update" || op == "reinstall") apps = AskOpen(apps, auto);
+            if (op == "update" || op == "reinstall" || op == "back") apps = AskOpen(apps, auto);
             if (apps.Count == 0) return;
+            string tight = op == "install" || op == "import" || auto ? Ops.Tight(apps) : null; if (tight != null && auto) { Kit.Log("자리가 적어 자동 업데이트를 하지 않음: " + tight); Banner(tight, ("닫기", () => Banner(null), false)); return; }
+            if (tight != null && !Dialogs.Confirm(this, tight + "\n\n" + I18n.T("그래도 설치할까요?"), "설치", "취소", true)) return;
             List<BatchItem> res = null; var was = new Dictionary<string, RunState>();
             Catalog.Working++;
             try
             {
-                Dialogs.Progress(this, op == "uninstall" ? "제거" : op == "install" || op == "import" ? "설치" : op == "reinstall" ? "재설치" : "업데이트", async (progress, ct) =>
+                Dialogs.Progress(this, op == "uninstall" ? "제거" : op == "install" || op == "import" ? "설치" : op == "reinstall" ? "재설치" : op == "back" ? "전 버전으로" : "업데이트", async (progress, ct) =>
                 {
                     foreach (var a in apps) a.Busy = I18n.T(op == "uninstall" ? "제거 중…" : "받는 중…");
-                    if (op == "update" || op == "reinstall") await Task.Run(() => Edition.BeforeChange(apps, op, progress));
+                    if (op == "update" || op == "reinstall" || op == "back") await Task.Run(() => Edition.BeforeChange(apps, op, progress));
                     res = await Ops.BatchAsync(apps, op, a => scopes != null && scopes.TryGetValue(a.Id, out var sc) ? sc : (bool?)null, op == "install", Labs.On(Labs.Parallel), progress, ct,
-                        async () => { if (op == "update") was = await Task.Run(() => AfterUpdate.Look(apps)); });
+                        async () => { if (op == "update" || op == "back") was = await Task.Run(() => AfterUpdate.Look(apps)); }, new BatchRun { Picks = picks });
                 });
             }
             finally { Catalog.Working--; foreach (var a in apps) a.Busy = null; }
             if (res == null) res = apps.Select(a => new BatchItem { App = a, Ver = a.Latest?.VerText, Cancelled = true }).ToList();   // 시작하기 전에 멈춤 (까닭은 진행 창이 알림)
+            await Finish(op, res, was, auto, false);
+        }
+        /// <summary>한 일을 기록하고, 켜져 있던 앱을 다시 켜고, 결과를 알림. quiet: 못 한 것은 그 앱의 줄에 적혀 있으므로 창을 띄우지 않음</summary>
+        async Task Finish(string op, List<BatchItem> res, Dictionary<string, RunState> was, bool auto, bool quiet)
+        {
             History(op, res);
-            Catalog.RefreshInstalled();
-            OnCatalog();
+            Catalog.RefreshInstalled(); foreach (var x in res) if (op == "back" && x.Good && x.Pick != null) Tries.WentBack(x.App, x.Pick);
+            OnCatalog(); if (quiet && Page == "news") RefreshKeepScroll();
             var errors = res.Where(x => x.Error != null).Select(x => x.App.Name + ": " + x.Error).ToList(); var good = res.Where(x => x.Good).ToList(); var close = ("닫기", (Action)(() => Banner(null)), false);
             string more = good.Any(x => x.Restart) ? " " + I18n.F("Windows 를 다시 시작하면 끝납니다: {0}", string.Join(", ", good.Where(x => x.Restart).Select(x => x.App.Name))) : "";
-            if (op == "update" && good.Count > 0)
+            if ((op == "update" || op == "back") && good.Count > 0)
             {
-                var run = good.Where(x => !x.Restart).Select(x => x.App).ToList(); var after = await AfterUpdate.RunAsync(run, auto ? 2 : apps.Count, was); if (IsDisposed) return;
-                ShowUpdated(good.Select(x => x.App).ToList(), after, was, more);
+                var run = good.Where(x => !x.Restart).Select(x => x.App).ToList(); var after = await AfterUpdate.RunAsync(run, auto ? 2 : res.Count, was); if (IsDisposed) return; if (quiet && errors.Count > 0) more += " " + I18n.F("{0}개는 하지 못했습니다. 까닭은 앱 줄에 적혀 있습니다.", errors.Count);
+                ShowUpdated(good.Select(x => x.App).ToList(), after, was, more, op == "back");
             }
             else if (good.Count > 0) Banner(I18n.F(op == "uninstall" ? "{0} 제거를 마쳤습니다." : "{0} 설치를 마쳤습니다.", string.Join(", ", good.Select(x => x.App.Name))) + more, close);
-            else Banner(null);
-            if (errors.Count > 0) Dialogs.Error(this, string.Join("\n\n", errors));
+            else if (quiet && errors.Count > 0) Banner(I18n.F("{0}개는 하지 못했습니다. 까닭은 앱 줄에 적혀 있습니다.", errors.Count), close); else Banner(null);
+            if (errors.Count > 0 && !quiet) Dialogs.Error(this, string.Join("\n\n", errors));
         }
 
         /// <summary>창을 띄워 두고 쓰는 앱은 업데이트하면 닫힌다: 저장할 틈을 주고 물어봄. 저절로 하는 업데이트는 그런 앱을 건너뜀. 돌려주는 것 = 업데이트할 앱</summary>
@@ -543,7 +555,7 @@ namespace LauncherNow
         {
             try
             {
-                string o = op == "install" || op == "import" ? "설치" : op == "update" ? "업데이트" : op == "reinstall" ? "재설치" : op == "purge" ? "완전 삭제" : "제거";
+                string o = op == "install" || op == "import" ? "설치" : op == "update" ? "업데이트" : op == "reinstall" ? "재설치" : op == "back" ? "버전 바꾸기" : op == "purge" ? "완전 삭제" : "제거";
                 File.AppendAllText(HistPath, string.Concat(items.Select(x => DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\t" + x.App.Name + "\t" + o + "\t" + x.Ver + "\t" + x.Result.Replace("\r", "").Replace('\n', ' ').Replace('\t', ' ') + Environment.NewLine)));
             }
             catch { }
@@ -656,11 +668,11 @@ namespace LauncherNow
             f.Controls.Add(ds);
 
             // 앱 목록 옮기기 (새 PC · 다시 설치)
-            var mv = new TCard("앱 목록 옮기기");
-            Full(mv, Sub("설치한 Now 앱 목록을 파일로 저장해 두었다가, 새 PC 나 Windows 를 다시 설치한 뒤 한 번에 다시 설치합니다 (설정은 옮기지 않습니다). 명령줄: nowdock export · import"));
-            var ex = new TButton("목록 내보내기…", BtnKind.Normal);
+            var mv = new TCard("다른 기기로 옮기기");
+            Full(mv, Sub("설치한 앱 목록, 앱마다 고른 것(정식 · 베타, 건너뛴 버전), NowDock 의 모양과 언어를 파일 하나에 담습니다. 새 PC · 리눅스 · 폰의 NowDock 에서 열면 같은 차림으로 설치합니다. 앱 안의 설정과 계정은 들어가지 않습니다. 명령줄: nowdock export · import"));
+            var ex = new TButton("파일로 저장…", BtnKind.Normal);
             ex.Click += (s, e) => ExportList();
-            var im = new TButton("목록 가져와서 설치…", BtnKind.Normal) { Margin = new Padding(T.Dpi(6), 0, 0, 0) };
+            var im = new TButton("파일 열어서 맞추기…", BtnKind.Normal) { Margin = new Padding(T.Dpi(6), 0, 0, 0) };
             im.Click += async (s, e) => await ImportList();
             Full(mv, L.Row(ex, im));
             f.Controls.Add(mv);
@@ -749,7 +761,7 @@ namespace LauncherNow
                     Size = new Size(T.Dpi(600), T.Dpi(340)), Margin = new Padding(0, T.Dpi(4), 0, 0),
                 };
                 b.Body.Controls.Add(tb);
-                b.Shown += (s, e) => { tb.SelectionStart = 0; tb.SelectionLength = 0; b.ActiveControl = null; };
+                b.Shown += async (s, e) => { tb.SelectionStart = 0; tb.SelectionLength = 0; b.ActiveControl = null; if (a.Installed && News.For(a).Missing != null) { var full = await News.FullAsync(a); if (!tb.IsDisposed && full.Items.Count > 0) { tb.Text = Notes.Text(full); tb.SelectionStart = 0; } } };
             }, 660);
             if (r == 0 && btns.Length == 2) BeginInvoke(new Action(async () => await Do(new List<AppEntry> { a }, "update")));
         }
@@ -757,8 +769,7 @@ namespace LauncherNow
         // ── 앱 목록 내보내기 · 가져오기 ──
         void ExportList()
         {
-            if (!Catalog.Apps.Any(a => a.IsPc && a.Installed)) { Dialogs.Info(this, I18n.T("설치한 Now 앱이 없습니다.")); return; }
-            using (var d = new SaveFileDialog { Filter = "NowDock (*.json)|*.json", FileName = "NowApps-" + Environment.MachineName + "-" + DateTime.Now.ToString("yyyyMMdd") + ".json" })
+            using (var d = new SaveFileDialog { Filter = "NowDock (*.json)|*.json", FileName = "NowDock-" + DateTime.Now.ToString("yyyyMMdd") + ".json" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try { File.WriteAllText(d.FileName, AppList.Export(), new System.Text.UTF8Encoding(false)); Banner(I18n.F("앱 목록을 저장했습니다: {0}", Path.GetFileName(d.FileName)), ("닫기", () => Banner(null), false)); }
@@ -768,28 +779,31 @@ namespace LauncherNow
 
         async Task ImportList()
         {
-            List<(AppEntry a, bool allUsers)> list; List<string> unknown;
+            List<(AppEntry a, bool allUsers)> list; List<string> unknown; Dictionary<string, string> set;
             using (var d = new OpenFileDialog { Filter = "NowDock (*.json)|*.json|*.*|*.*" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                try { list = AppList.Read(File.ReadAllText(d.FileName), out unknown); }
+                try { string json = File.ReadAllText(d.FileName); list = AppList.Read(json, out unknown); set = AppList.Settings(json); }
                 catch (Exception ex) { Dialogs.Error(this, I18n.T("읽지 못했습니다: ") + ex.Message); return; }
             }
             var want = list.Where(x => !x.a.Installed && x.a.Released).ToList();
             string extra = (list.Count(x => x.a.Installed) > 0 ? "\n" + I18n.F("이미 설치됨: {0}", string.Join(", ", list.Where(x => x.a.Installed).Select(x => x.a.Name))) : "")
                          + (list.Count(x => !x.a.Installed && !x.a.Released) > 0 ? "\n" + I18n.F("받을 수 없음: {0}", string.Join(", ", list.Where(x => !x.a.Installed && !x.a.Released).Select(x => x.a.Name))) : "")
                          + (unknown.Count > 0 ? "\n" + I18n.F("모르는 앱: {0}", string.Join(", ", unknown)) : "");
-            if (want.Count == 0) { Dialogs.Info(this, I18n.T("새로 설치할 앱이 없습니다.") + extra); return; }
-            var checks = new List<TCheck>();
-            int r = Dialogs.Custom(this, I18n.T("앱 목록 가져오기"), I18n.T("고른 앱을 목록에 적힌 위치(모든 사용자 · 나만)로 설치합니다. 모든 사용자용이 있으면 관리자 권한을 한 번 묻습니다.") + extra, new[] { "설치", "취소" }, b =>
+            if (want.Count == 0 && set.Count == 0) { Dialogs.Info(this, I18n.T("새로 설치할 앱이 없습니다.") + extra); return; }
+            var checks = new List<TCheck>(); TCheck look = null, per = null; var ofApps = set.Where(x => x.Key.StartsWith("channel.") || x.Key.StartsWith("skip.")).ToList();
+            int r = Dialogs.Custom(this, I18n.T("다른 기기의 차림으로 맞추기"), (want.Count > 0 ? I18n.T("고른 앱을 목록에 적힌 위치(모든 사용자 · 나만)로 설치합니다. 모든 사용자용이 있으면 관리자 권한을 한 번 묻습니다.") : I18n.T("새로 설치할 앱이 없습니다.")) + extra, new[] { want.Count > 0 ? "설치" : "맞추기", "취소" }, b =>
             {
                 foreach (var (a, all) in want)
                 {
                     var c = new TCheck(a.Name + "  —  " + I18n.T(all ? "모든 사용자" : "나만") + (a.Latest != null ? " · v" + a.Latest.VerText : "")) { Checked = true, Margin = new Padding(0, T.Dpi(3), 0, T.Dpi(3)) };
                     checks.Add(c); b.Body.Controls.Add(c);
                 }
+                if (ofApps.Count > 0) b.Body.Controls.Add(per = new TCheck("앱마다 고른 것도 가져오기 (정식 · 베타, 건너뛴 버전)") { Checked = true, Margin = new Padding(0, T.Dpi(10), 0, T.Dpi(3)) });
+                if (set.Count > ofApps.Count) b.Body.Controls.Add(look = new TCheck("NowDock 설정도 가져오기 (모양 · 언어 · 업데이트 방법)") { Checked = true, Margin = new Padding(0, T.Dpi(3), 0, T.Dpi(3)) });
             });
-            if (r != 0) return;
+            if (r != 0) return; var use = set.Where(x => ofApps.Any(y => y.Key == x.Key) ? per?.Checked == true : look?.Checked == true).ToDictionary(x => x.Key, x => x.Value); bool redraw = AppList.Apply(use); OnCatalog();
+            if (redraw) { FirstRun.InstallIds.Clear(); FirstRun.ImportScopes = want.Where((x, i) => checks[i].Checked).ToDictionary(x => x.a.Id, x => x.allUsers); Kit.RequestRebuild(); return; }   // 새 창이 설치를 이어 함
             var pick = want.Where((x, i) => checks[i].Checked).ToList();
             if (pick.Count == 0) return;
             await Do(pick.Select(x => x.a).ToList(), "import", pick.ToDictionary(x => x.a.Id, x => x.allUsers));

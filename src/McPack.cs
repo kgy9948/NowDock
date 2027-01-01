@@ -161,13 +161,15 @@ namespace LauncherNow
             catch (Exception ex) { Kit.Log("리소스팩 자리 고치기 실패: " + ex.Message); return false; }
         }
 
+        /// <summary>이 앱의 릴리스 파일만, SHA-256 이 맞을 때만</summary>
+        static async Task<string> GetAsync(AppEntry a, string name, string url, string path, Action<double> p, CancellationToken ct) { string bad = Trust.File(a, url); if (bad != null) throw new IOException(bad); var i = Trust.Info(a.Latest, name); await Fetch.GetAsync(url, path, i.size, i.sha ?? await Trust.DigestAsync(a, a.Latest, name, url), p, ct); return path; }
         /// <summary>받아서 넣기 (새로 · 업데이트). 이미 있는 세계면 팩 파일만 바꿈</summary>
         public static async Task InstallAsync(AppEntry a, McPlace p, Action<double, string> progress, CancellationToken ct)
         {
             if (a.Latest == null || a.Latest.Error != null) throw new InvalidOperationException("릴리스 정보를 아직 받지 못했습니다.");
             string dir = Path.Combine(Ops.DownDir, a.Id + "-" + a.Latest.VerText), wn = Asset(a, p.Mc, p.Lang, "world", out string wu);
-            progress(0, "세계 받는 중…"); string w = await Updater.DownloadAsync(wu, Path.Combine(dir, wn), 0, new Progress<double>(x => progress(x * .45, null)), ct);
-            string r = null; if (!HasPack(w, p.Mc)) { string rn = Asset(a, p.Mc, p.Lang, "resourcepack", out string ru); progress(.45, "리소스팩 받는 중…"); r = await Updater.DownloadAsync(ru, Path.Combine(dir, rn), 0, new Progress<double>(x => progress(.45 + x * .45, null)), ct); }
+            progress(0, "세계 받는 중…"); string w = await GetAsync(a, wn, wu, Path.Combine(dir, wn), x => progress(x * .45, null), ct);
+            string r = null; if (!HasPack(w, p.Mc)) { string rn = Asset(a, p.Mc, p.Lang, "resourcepack", out string ru); progress(.45, "리소스팩 받는 중…"); r = await GetAsync(a, rn, ru, Path.Combine(dir, rn), x => progress(.45 + x * .45, null), ct); }
             progress(.9, "마인크래프트에 넣는 중…"); await Task.Run(() => Put(a, p, w, r, a.Latest.VerText)); try { Directory.Delete(dir, true); } catch { }
         }
 

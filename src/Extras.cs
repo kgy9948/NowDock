@@ -28,69 +28,71 @@ namespace LauncherNow
         public static void Set(string id, bool on) => Kit.Set("lab." + id, on);
     }
 
-    /// <summary>릴리스 노트 (사이트 releases.json 의 최근 릴리스들 · 한국어/영어 부분만)</summary>
-    public static class Notes
-    {
-        /// <summary>한국어 + '---' + 영어 로 쓴 노트에서 지금 언어 부분만</summary>
-        public static string LangPart(string body)
-        {
-            body = (body ?? "").Replace("\r\n", "\n").Trim();
-            int sep = -1;
-            foreach (var m in System.Text.RegularExpressions.Regex.Matches(body, @"(?m)^-{3,}\s*$").Cast<System.Text.RegularExpressions.Match>()) { sep = m.Index; break; }
-            if (sep >= 0) body = I18n.En ? body.Substring(sep).TrimStart('-', ' ', '\n') : body.Substring(0, sep);
-            // 마크다운 조금 걷어내기 (### 제목, **굵게**)
-            body = System.Text.RegularExpressions.Regex.Replace(body, @"(?m)^#{1,6}\s*", "");
-            return body.Replace("**", "").Replace("`", "").Trim();
-        }
-
-        /// <summary>설치한 버전보다 새 릴리스들의 노트 (설치 안 했으면 최신 하나). 없으면 최신 릴리스의 노트</summary>
-        public static string For(AppEntry a)
-        {
-            var list = Catalog.RecentReleases(a);
-            var pick = a.InstalledVer != null ? list.Where(r => r.Ver > a.InstalledVer).ToList() : list.Take(1).ToList();
-            if (pick.Count == 0 && a.Latest != null && a.Latest.Error == null) pick.Add(a.Latest);
-            if (pick.Count == 0) return null;
-            var sb = new StringBuilder();
-            foreach (var r in pick)
-            {
-                sb.Append("■ v").Append(r.VerText);
-                if (r.Published > DateTime.MinValue) sb.Append("  ·  ").Append(r.Published.ToLocalTime().ToString("yyyy-MM-dd"));
-                sb.Append("\r\n");
-                string n = LangPart(r.Notes);
-                sb.Append(n.Length == 0 ? I18n.T("(설명 없음)") : n.Replace("\n", "\r\n")).Append("\r\n\r\n");
-            }
-            return sb.ToString().TrimEnd();
-        }
-    }
-
-    /// <summary>설치한 앱 목록 내보내기 · 가져오기 (새 PC 로 옮기기 · 다시 설치)</summary>
+    /// <summary>
+    /// 차림 파일: 설치한 앱 목록 + 앱마다 고른 것(정식/베타 · 건너뛴 버전) + NowDock 설정(모양 · 언어 등). 새 PC · 리눅스 · 폰의 NowDock 이 같은 파일을 읽음.
+    /// 계정 · 비밀번호 · 폴더 이름 · PC 이름은 넣지 않음. 1.11 까지의 목록 파일도 읽고, 옛 런처도 이 파일의 앱 목록을 읽음
+    /// </summary>
     public static class AppList
     {
         public const string Type = "LauncherNow.apps";   // 파일 안의 표시는 그대로: 옛 이름의 런처와도 목록을 주고받음
+        /// <summary>옮기는 설정과 받아들이는 값 (다른 값 · 다른 이름은 무시)</summary>
+        static readonly Dictionary<string, string> Allowed = new Dictionary<string, string>
+        {
+            ["theme"] = "auto|light|dark", ["lang"] = "auto|ko|en", ["view"] = "list|tile|grid", ["sort"] = "installed|notinstalled|name|released|updates", ["apps.runwhich"] = "open|all",
+            ["apps.autoupdate"] = "true|false", ["apps.run"] = "true|false", ["apps.beta"] = "true|false", ["boot.anim"] = "true|false", ["update.auto"] = "true|false", ["lab.parallel"] = "true|false",
+        };
+        static string Val(string k) { var v = Kit.GetRaw(k); return v is bool b ? b ? "true" : "false" : v as string; }
+        static bool Ok(string k, string v) => v != null && Allowed.TryGetValue(k, out var l) && l.Split('|').Contains(v);
 
         public static string Export()
         {
             var apps = Catalog.Apps.Where(a => a.IsPc && a.Installed)
-                .Select(a => (object)MiniJson.O("id", a.Id, "name", a.Name, "version", a.InstalledVersion ?? "", "allUsers", a.AllUsers)).ToList();
-            return MiniJson.Write(MiniJson.O("type", Type, "v", 1.0, "exported", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), "apps", apps));
+                .Select(a => { var o = MiniJson.O("id", a.Id, "name", a.Name, "version", a.InstalledVersion ?? "", "allUsers", a.AllUsers); if (Channel.Get(a) != "") o["channel"] = Channel.Get(a); var skip = Kit.Get("skip." + a.Id, ""); if (skip != "") o["skip"] = skip; return (object)o; }).ToList();
+            var set = new Dictionary<string, object>(); foreach (var k in Allowed.Keys) { var v = Val(k); if (Ok(k, v)) set[k] = v; }
+#if LINUX
+            const string on = "linux";
+#else
+            const string on = "windows";
+#endif
+            return MiniJson.Write(MiniJson.O("type", Type, "v", 1.0, "platform", on, "exported", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), "apps", apps, "settings", set));
         }
 
+        static object Root(string json)
+        {
+            object root; try { root = json.Length > 4 << 20 ? null : MiniJson.Parse(json); } catch (Exception) { root = null; }
+            return MiniJson.Str(root, "type") == Type || MiniJson.Str(root, "type") == "NowDock.apps" ? root : throw new InvalidDataException(I18n.T("NowDock 앱 목록 파일이 아닙니다."));
+        }
         /// <summary>파일 읽기 → (카탈로그의 앱, 모든 사용자로 설치할지). 모르는 앱 이름은 unknown 으로</summary>
         public static List<(AppEntry a, bool allUsers)> Read(string json, out List<string> unknown)
         {
-            unknown = new List<string>();
-            var root = MiniJson.Parse(json);
-            if (MiniJson.Str(root, "type") != Type && MiniJson.Str(root, "type") != "NowDock.apps") throw new InvalidDataException(I18n.T("NowDock 앱 목록 파일이 아닙니다."));
+            unknown = new List<string>(); var root = Root(json);
             var list = new List<(AppEntry, bool)>();
             foreach (var o in MiniJson.Arr(MiniJson.Get(root, "apps")) ?? new List<object>())
             {
-                string id = MiniJson.Str(o, "id");
+                string id = MiniJson.Str(o, "id"); if (!Trust.Name(id)) continue;
                 var a = Catalog.Find(Catalog.Apps.Where(x => x.IsPc), id);
-                if (a == null) { if (!string.IsNullOrEmpty(id)) unknown.Add(id); continue; }
+                if (a == null) { unknown.Add(Trust.Name(MiniJson.Str(o, "name")) ? MiniJson.Str(o, "name") : id); continue; }
                 if (list.Any(x => x.Item1 == a)) continue;
                 list.Add((a, MiniJson.Bool(o, Ops.DefaultAllUsers, "allUsers")));
             }
             return list;
+        }
+        /// <summary>파일에 든 설정 가운데 지금과 다른 것 (설정 이름 → 값). 앱마다 고른 것은 channel.앱 · skip.앱</summary>
+        public static Dictionary<string, string> Settings(string json)
+        {
+            var root = Root(json); var d = new Dictionary<string, string>();
+            foreach (var kv in MiniJson.Obj(MiniJson.Get(root, "settings")) ?? new Dictionary<string, object>()) if (Ok(kv.Key, kv.Value as string) && Val(kv.Key) != (string)kv.Value) d[kv.Key] = (string)kv.Value;
+            foreach (var o in MiniJson.Arr(MiniJson.Get(root, "apps")) ?? new List<object>())
+            {
+                var a = Catalog.Find(Catalog.Apps, MiniJson.Str(o, "id") ?? ""); if (a == null) continue; string c = MiniJson.Str(o, "channel"), s = MiniJson.Str(o, "skip");
+                if ((c == "beta" || c == "normal") && Channel.Get(a) != c) d["channel." + a.Id] = c; if (s != null && System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d{1,4}(\.\d{1,5}){1,3}(-\d{1,4})?$") && Kit.Get("skip." + a.Id, "") != s) d["skip." + a.Id] = s;
+            }
+            return d;
+        }
+        /// <summary>고른 설정 넣기. 모양 · 언어가 바뀌었으면 true (창을 다시 그릴 것)</summary>
+        public static bool Apply(Dictionary<string, string> d)
+        {
+            foreach (var kv in d) Kit.Set(kv.Key, kv.Value == "true" ? true : kv.Value == "false" ? false : (object)kv.Value); foreach (var a in Catalog.Apps) Catalog.ApplyRelease(a); return d.ContainsKey("theme") || d.ContainsKey("lang");
         }
     }
 }

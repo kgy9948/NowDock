@@ -13,6 +13,7 @@ Now 시리즈의 리눅스 앱을 설치 · 업데이트 · 실행 · 제거합�
 - **열기**: 카드를 더블클릭(더블 탭)하거나 Tab 으로 골라 Enter. 더블클릭 간격은 GNOME · KDE 의 설정을 따르고, 모르면 0.5초입니다.
 - 받은 파일은 크기와 SHA-256 을 확인합니다. 도중에 꺼져도 옛 판이나 새 판 하나가 온전히 남습니다. 켜져 있는 앱도 안전하게 업데이트되고, 다시 켜면 새 버전입니다.
 - **리눅스판이 있는 앱만** 보입니다. 아직 없는 앱은 '둘러보기' 맨 아래에서 켜면 소개만 볼 수 있습니다.
+- **새 소식**: 쓰는 버전 뒤로 달라진 점을 앱마다 보고 고른 것만 한꺼번에 업데이트합니다 (잠시 멈춤 · 이어서 · 못 한 것만 다시). 아직 써 보지 않은 것은 '써 볼 것'에 남고, 카드의 ⋯ 메뉴에서 전 버전으로 되돌리거나 그 앱만 베타를 받을 수 있습니다.
 - **베타**: 처음에는 정식 버전만 받습니다. 설정의 '앱의 베타 버전도 받기' 나 `nowdock beta on` 으로 켜고, `--beta` 를 붙이면 그때만 받습니다.
 - **Fedora · RHEL 의 rpm**: `sudo dnf install ./NowDock-….rpm`. 우리 꾸러미에는 서명이 없어서 `rpm -i` 는 "no signature" 라며 거절합니다. dnf 는 서명을 확인하지 않았다고 알리고 설치합니다. AppImage 는 어느 쪽도 필요 없습니다.
 - **같은 버전이 다시 나오면**: 리눅스 파일만 고쳐 같은 버전에 다시 올릴 때가 있습니다. 그때는 `1.11.1-2` 처럼 뒤에 번호가 붙고 업데이트로 보입니다 (저장소: `linux/revision`, 릴리스: `…-linux-r2-SHA256SUMS`).
@@ -22,6 +23,7 @@ Now 시리즈의 리눅스 앱을 설치 · 업데이트 · 실행 · 제거합�
 ```
 nowdock list                  # 리눅스 앱: 설치한 버전 · 최신 (--all 다른 기기의 앱도, --json, --offline)
 nowdock install PackRat        # update [--all] · remove [--data] · open <앱> [인자]
+nowdock news                  # 달라진 점 · back <앱> 전 버전으로 · channel <앱> beta · tries 써 볼 것
 nowdock versions PackRat       # 고를 수 있는 버전 · switch <앱> <버전> · notes <앱> · history
 nowdock list --beta           # install · update 에도: 이번만 베타까지 (늘 받으려면 beta on)
 nowdock export apps.json      # import apps.json (Windows 에서 만든 목록도 됨)

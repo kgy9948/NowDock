@@ -550,3 +550,109 @@ Now 앱을 네 구역으로 모았습니다. 필요한 것을 골라 설치하�
 {0} 은(는) 아직 설치하지 않았습니다. 설치할까요?	{0} is not installed yet. Install it?
 {0} 을(를) 열지 못했습니다. {1}	{0} could not be opened. {1}
 프로그램 파일이 없습니다. '관리 › 재설치'로 고칠 수 있습니다.	Its program file is missing. Manage › Reinstall fixes this.
+GitHub 이 지금은 답하지 않아 {0} 에 만든 목록을 보여 줍니다. 그 뒤에 나온 버전은 아직 안 보일 수 있습니다.	GitHub isn't answering right now, so this is the list made at {0}. Versions released since then may be missing.
+GitHub 의 답을 읽지 못했습니다	GitHub's answer could not be read
+달라진 점 보기	See what's new
+써 볼 것 ({0})	To try ({0})
+써 볼 것	To try
+새 소식	What's new
+새 소식 ({0})	What's new ({0})
+그래도 설치할까요?	Install anyway?
+{0}개는 하지 못했습니다. 까닭은 앱 줄에 적혀 있습니다.	{0} could not be updated. The reason is on the app's card.
+버전 바꾸기	Version change
+다른 기기로 옮기기	Move to another device
+설치한 앱 목록, 앱마다 고른 것(정식 · 베타, 건너뛴 버전), NowDock 의 모양과 언어를 파일 하나에 담습니다. 새 PC · 리눅스 · 폰의 NowDock 에서 열면 같은 차림으로 설치합니다. 앱 안의 설정과 계정은 들어가지 않습니다. 명령줄: nowdock export · import	Puts your app list, your choices for each app (normal or beta, skipped versions) and NowDock's look and language into one file. Open it in NowDock on a new PC, Linux or a phone to get the same set. Settings and accounts inside the apps are not included. Command line: nowdock export · import
+파일로 저장…	Save to a file…
+파일 열어서 맞추기…	Open a file and match it…
+다른 기기의 차림으로 맞추기	Match the set of another device
+맞추기	Apply
+앱마다 고른 것도 가져오기 (정식 · 베타, 건너뛴 버전)	Also bring the choices for each app (normal or beta, skipped versions)
+NowDock 설정도 가져오기 (모양 · 언어 · 업데이트 방법)	Also bring NowDock's settings (look, language, how to update)
+v{0} 보다 앞선 것은 받은 목록에 없어 여기 빠져 있습니다.	Changes before v{0} are not in the list we have, so they are missing here.
+이 앱의 릴리스에 올라온 파일이 아니라서 받지 않았습니다.	Not downloaded: the file does not come from this app's releases.
+이 앱의 저장소가 아니라 {0} 의 파일이라서 받지 않았습니다.	Not downloaded: the file belongs to {0}, not to this app.
+이 파일이 진짜인지 확인할 값(SHA-256)을 받지 못해 설치하지 않았습니다. 잠시 뒤 다시 해 보세요.	Not installed: the value that proves the file is genuine (SHA-256) could not be read. Try again in a moment.
+받을 자리가 모자랍니다. {0} 드라이브에 {1} 남았습니다.	Not enough space to download. Drive {0} has {1} left.
+{0} 드라이브에 {1} 만 남아 있습니다. 거의 차면 앱과 Windows 가 멈출 수 있으니 자리를 먼저 비우는 편이 좋습니다.	Drive {0} has only {1} left. Apps and Windows can stop working when it is nearly full, so it is better to free some space first.
+디스크에 자리가 모자라 받지 못했습니다.	The download stopped because the disk is full.
+다른 NowDock 이 설치하는 중이라 끝나기를 기다립니다…	Another NowDock is installing. Waiting for it to finish…
+쓰는 버전 뒤로 달라진 점 (앱을 안 주면 업데이트가 있는 것 모두)	What changed since your version (without an app: everything that has an update)
+앱마다 정식만 받을지 베타도 받을지 (default: 전체 설정대로)	Normal versions only, or betas too, for each app (default: as in the settings)
+바로 전 버전(또는 그 버전)으로 되돌리기	Go back to the version before (or to that version)
+업데이트했지만 아직 써 보지 않은 것 (done: 써 봤다고 지움)	What you updated but have not tried yet (done: mark as tried)
+앱 목록 · 앱마다 고른 것 · NowDock 설정을 파일(JSON)로 (파일을 안 주면 화면에)	App list, choices for each app and NowDock settings as a file (JSON) (without a file: on screen)
+그 파일의 앱 중 없는 것을 설치하고 고른 것 · 설정을 맞춤 (--no-settings: 앱만, --settings: 설정만)	Install the missing apps of that file and apply its choices and settings (--no-settings: apps only, --settings: settings only)
+쓰는 버전 뒤로 달라진 것이 없습니다.	Nothing has changed since your versions.
+받을 버전	Versions to get
+베타도 받기	Betas too
+정식 버전만	Normal versions only
+따로 고름	own choice
+없는 버전: {0}	No such version: {0}
+되돌릴 수 있는 버전을 찾지 못했습니다.	No version to go back to was found.
+{0} 을(를) v{1} 에서 v{2} 로 되돌릴까요?	Take {0} back from v{1} to v{2}?
+앱의 설정과 데이터는 그대로 둡니다. 옛 버전은 새 버전이 만든 설정을 읽지 못할 수 있습니다.	The app's settings and data stay as they are. An older version may not be able to read settings made by a newer one.
+v{0} 은(는) 다시 권하지 않습니다. 더 새 버전이 나오면 알려 드립니다.	v{0} will not be offered again. You will hear about the next version.
+써 볼 것이 없습니다.	There is nothing left to try.
+번호가 맞지 않습니다.	That number doesn't exist.
+고른 것과 설정 {0}가지를 맞췄습니다.	Applied {0} choices and settings.
+v{0} 로 되돌리기…	Go back to v{0}…
+고를 때만	Optional
+그 밖에 {0}가지	{0} more
+릴리스 {0}개	{0} releases
+끝남	Done
+받는 중… {0}%	Downloading… {0}%
+받음 · 설치를 기다림	Downloaded, waiting to install
+멈춤 · {0}% 받음	Paused, {0}% downloaded
+차례를 기다림	Waiting its turn
+업데이트하는 중이에요	Updating
+새 버전이 나온 앱이 {0}개 있어요	Apps with a new version: {0}
+새로 나온 버전이 없어요	No new versions
+지금 쓰는 버전 뒤로 달라진 점입니다. 고른 앱만 한꺼번에 업데이트합니다.	What changed since the version you have. Only the ticked apps are updated, all in one go.
+업데이트한 뒤 아직 써 보지 않은 것이 아래에 있습니다.	Below is what you updated but haven't tried yet.
+앱이 업데이트되면 무엇이 달라졌는지 여기에 모입니다.	When apps are updated, what changed is collected here.
+이어서 하기	Continue
+잠시 멈춤	Pause
+그만두기	Stop
+못 한 것만 다시 ({0})	Retry the failed ones ({0})
+모두 풀기	Untick all
+모두 고르기	Tick all
+모두 보기	See all
+다시 알리기	Remind me
+업데이트로 달라진 것 가운데 아직 써 보지 않은 것입니다. 써 본 것은 체크해 지우세요.	What the updates changed and you haven't tried yet. Tick what you have tried to clear it.
+고른 앱이 없습니다	No app is ticked
+고른 {0}개 업데이트	Update {0} ticked
+그만두는 중… 지금 하던 것만 마치고 멈춥니다.	Stopping… only the current one is finished.
+멈춰 두었습니다. 받은 만큼은 그대로 있고, 이어서 하면 거기서부터 받습니다.	Paused. What is downloaded stays, and the download goes on from there.
+{0}개 가운데 {1}개 끝남	{1} of {0} done
+업데이트하는 중…	Updating…
+앱을 업데이트하는 중입니다. 그만두고 닫을까요?	Apps are being updated. Stop and close?
+설치하던 앱 하나는 마치고 닫습니다. 나머지는 다음에 이어서 할 수 있습니다.	The app being installed is finished first. The rest can be done next time.
+그만두고 닫기	Stop and close
+계속하기	Keep going
+남은 것 {0}가지	{0} left
+{0} 의 달라진 것을 모두 써 봤습니다.	You have tried everything new in {0}.
+열어 보기	Open it
+{0}가지 더 보기	{0} more
+모두 써 봤어요	Tried them all
+문제가 있어요…	Something's wrong…
+메일로 알리기	Tell us by e-mail
+{0} 에 문제가 있나요?	Is something wrong with {0}?
+지금 v{0} 을(를) 쓰고 있습니다. 전 버전으로 되돌려 쓰거나, 무엇이 이상한지 적어 메일로 알려 주세요. 메일은 보내기 전에 내용을 보고 고칠 수 있습니다.	You are using v{0}. Go back to the version before, or write what is wrong and send it by e-mail. You can read and change the e-mail before it is sent.
+무엇이 이상한가요?	What is wrong?
+무엇이 이상한가요? (적지 않아도 됩니다)	What is wrong? (optional)
+버전 목록	Versions
+버전 목록 받는 중…	Getting the list of versions…
+설치할 수 있는 버전이 없습니다.	There is no version to install.
+{0} 의 어느 버전을 설치할까요? (지금 v{1})	Which version of {0} do you want? (now v{1})
+지금 버전	current
+버전 선택	Choose a version
+{0} v{1} 을(를) 설치할까요?	Install {0} v{1}?
+베타는 시험 중인 판입니다.	A beta is still being tested.
+다른 버전 설치…	Install another version…
+{0} 의 베타 버전도 받을까요?	Get beta versions of {0} too?
+베타는 먼저 써 보는 판이라 멈추거나 설정이 바뀔 수 있습니다. 이 앱에만 적용되고, 문제가 있으면 전 버전으로 되돌릴 수 있습니다.	A beta is an early version: it may stop or change settings. This is for this app only, and you can go back if something is wrong.
+{0} 은(는) 다음 정식 버전이 나올 때까지 지금 베타를 그대로 씁니다.	{0} keeps the current beta until the next normal version is out.
+지난번에 끝나지 않은 설치가 있습니다: {0}	An installation was not finished last time: {0}
+설치 중…	Installing…
+전 버전으로	Go back
+버전을 바꿨습니다: {0}	Version changed: {0}

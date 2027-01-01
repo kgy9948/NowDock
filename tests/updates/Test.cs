@@ -14,13 +14,13 @@ using System.Threading.Tasks;
 using LauncherNow;
 using NowKit;
 
-static class UpdatesTest
+static partial class UpdatesTest
 {
     static int bad, n; static string R; static int _port;
     static void Ck(string w, bool ok, object i = null) { n++; if (!ok) { bad++; Console.WriteLine("FAIL " + w + " " + i); } }
 
     // ── 가짜 서버: /이름 → 파일. 앞에 붙은 말대로 고장을 냄 ──
-    static readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(); static readonly Dictionary<string, string> Mode = new Dictionary<string, string>(); static readonly List<string> Asked = new List<string>();
+    static readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(); static readonly Dictionary<string, string> Mode = new Dictionary<string, string>(); static readonly List<string> Asked = new List<string>(), Ranged = new List<string>();
     static void Serve()
     {
         var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); _port = ((IPEndPoint)l.LocalEndpoint).Port;
@@ -30,9 +30,12 @@ static class UpdatesTest
     {
         var s = c.GetStream(); var sb = new StringBuilder(); while (!sb.ToString().EndsWith("\r\n\r\n")) { int b = s.ReadByte(); if (b < 0) return; sb.Append((char)b); }
         string name = sb.ToString().Split(' ')[1].Split('?')[0].TrimStart('/').Split('/').Last(), m; int times; lock (Asked) { Asked.Add(name); times = Asked.Count(x => x == name); } Mode.TryGetValue(name, out m);
+        if (m == "403") { var h3 = Encoding.ASCII.GetBytes("HTTP/1.1 403 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); s.Write(h3, 0, h3.Length); c.Close(); return; }
         if (m == "404" || !Files.ContainsKey(name)) { var h4 = Encoding.ASCII.GetBytes("HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); s.Write(h4, 0, h4.Length); c.Close(); return; }
-        var f = Files[name]; var h = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: " + f.Length + "\r\nConnection: close\r\n\r\n"); s.Write(h, 0, h.Length);
+        var f = Files[name]; var rg = System.Text.RegularExpressions.Regex.Match(sb.ToString(), @"(?im)^Range: bytes=(\d+)-"); int from = rg.Success && m != "norange" ? int.Parse(rg.Groups[1].Value) : 0; lock (Ranged) Ranged.Add(name + ":" + from); int all = f.Length; if (from > 0) f = f.Skip(from).ToArray();
+        var h = Encoding.ASCII.GetBytes((from > 0 ? "HTTP/1.1 206 Partial\r\nContent-Range: bytes " + from + "-" + (all - 1) + "/" + all : "HTTP/1.1 200 OK") + "\r\nContent-Length: " + f.Length + "\r\nConnection: close\r\n\r\n"); s.Write(h, 0, h.Length);
         if (m == "stall" || m == "cutonce" && times == 1) { s.Write(f, 0, f.Length / 2); s.Flush(); if (m == "stall") Thread.Sleep(60000); c.Close(); return; }
+        if (m == "slow") { for (int i = 0; i < f.Length; i += 20000) { s.Write(f, i, Math.Min(20000, f.Length - i)); s.Flush(); Thread.Sleep(90); } c.Close(); return; }
         if (m == "wrong") { f = (byte[])f.Clone(); f[f.Length / 2] ^= 1; }
         s.Write(f, 0, f.Length); s.Flush(); c.Close();
     }
@@ -50,7 +53,7 @@ static class UpdatesTest
         var r = new Microsoft.CSharp.CSharpCodeProvider().CompileAssemblyFromSource(p, "class P{static int Main(string[] a){System.IO.File.AppendAllText(System.Reflection.Assembly.GetEntryAssembly().Location+\".ran\",string.Join(\" \",a)+\"\\n\");System.Threading.Thread.Sleep(" + wait + ");return " + code + ";}}");
         if (r.Errors.HasErrors) throw new Exception(r.Errors[0].ToString()); return File.ReadAllBytes(f);
     }
-    static object Rel(string tag, bool pre, params string[] files) => MiniJson.Parse("{\"tag_name\":\"" + tag + "\",\"prerelease\":" + (pre ? "true" : "false") + ",\"draft\":false,\"assets\":[" + string.Join(",", files.Select(f => "{\"name\":\"" + f + "\",\"size\":" + (Files.TryGetValue(f, out var b) ? b.Length : 5) + ",\"browser_download_url\":\"https://github.com/kgy9948/x/releases/download/" + tag + "/" + f + "\"" + (b == null ? "" : ",\"digest\":\"sha256:" + Protected.Sha(b) + "\"") + "}")) + "]}");
+    static object Rel(string tag, bool pre, params string[] files) => MiniJson.Parse("{\"tag_name\":\"" + tag + "\",\"prerelease\":" + (pre ? "true" : "false") + ",\"draft\":false,\"assets\":[" + string.Join(",", files.Select(f => "{\"name\":\"" + f + "\",\"size\":" + (Files.TryGetValue(f, out var b) ? b.Length : 5) + ",\"browser_download_url\":\"https://github.com/kgy9948/" + f.Split('-')[0] + "/releases/download/" + tag + "/" + f + "\"" + (b == null ? "" : ",\"digest\":\"sha256:" + Protected.Sha(b) + "\"") + "}")) + "]}");
     static AppEntry App(string id, string have, params object[] rels)
     {
         var a = Catalog.ReadApps(MiniJson.Parse("{\"apps\":[{\"id\":\"" + id + "\",\"name\":\"" + id + "\",\"repo\":\"kgy9948/" + id + "\",\"flags\":[\"X\",\"X\",\"O\",\"O\",\"O\"],\"install\":{\"type\":\"setup\",\"asset\":\"^" + id + "-[\\\\d.]+-Setup\\\\.exe$\",\"args\":\"/S\"},\"key\":\"" + id + "\",\"exe\":\"" + id + ".exe\"}]}"))[0];
@@ -74,7 +77,7 @@ static class UpdatesTest
         R = Path.GetFullPath(args[0]); Directory.CreateDirectory(R); Environment.SetEnvironmentVariable("TEMP", Path.Combine(R, "tmp")); Environment.SetEnvironmentVariable("TMP", Path.Combine(R, "tmp")); Directory.CreateDirectory(Path.Combine(R, "tmp"));
         File.WriteAllText(Path.Combine(Kit.ExeDir, "portable.txt"), ""); Kit.Meta = new AppMeta { Name = "UpdatesTest", Repo = "x/y" }; I18n.Init("ko"); Serve(); Kit.Set("install.scope", "user");
         typeof(Updater).GetField("_http", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, new HttpClient(new Here()));
-        try { Self(); Down(); Many(); Choose(); Space(); Dialog(); Window(); } catch (Exception e) { bad++; Console.WriteLine(e); }
+        try { Self(); Down(); Many(); Choose(); Space(); Genuine(); Resume(); OneAtATime(); Lists(); Betas(); WhatsNew(); SetFile(); Dialog(); Window(); } catch (Exception e) { bad++; Console.WriteLine(e); }
         Console.WriteLine(n + " checks, bad " + bad); return bad;
     }
 

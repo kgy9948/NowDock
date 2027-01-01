@@ -116,6 +116,7 @@ namespace NowKit
         protected void AddPage(string key, string text, string icon, Action<FlowLayoutPanel> build) { AddNav(key, text, icon); _cards[key] = build; }
         protected void AddFillPage(string key, string text, string icon, Func<Control> build) { AddNav(key, text, icon); _pages[key] = build; }
         /// <summary>메뉴 끝에 공용 '설정' 페이지</summary>
+        protected void AddSettings() => AddPage("settings", "설정", "", BuildSettings);   // 구분선 없이
         protected void AddSettingsPage() { AddSep(); AddPage("settings", "설정", "", BuildSettings); }
 
         public void ShowPage(string key)
@@ -273,7 +274,7 @@ namespace NowKit
         public static void Row(TCard c, string label, Control v)
         {
             var t = T.Cur;
-            var l = new Label { Text = label, AutoSize = true, ForeColor = t.Text, BackColor = Color.Transparent, Margin = new Padding(0, T.Dpi(v is Label ? 3 : 9), T.Dpi(10), T.Dpi(4)) };
+            var l = new Label { Text = label, UseMnemonic = false, AutoSize = true, ForeColor = t.Text, BackColor = Color.Transparent, Margin = new Padding(0, T.Dpi(v is Label ? 3 : 9), T.Dpi(10), T.Dpi(4)) };
             v.Margin = new Padding(0, T.Dpi(3), 0, T.Dpi(3));
             int r = c.Body.RowCount++;
             c.Body.Controls.Add(l, 0, r); c.Body.Controls.Add(v, 1, r);

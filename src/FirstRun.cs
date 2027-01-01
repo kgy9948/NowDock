@@ -109,7 +109,9 @@ namespace LauncherNow
         /// <summary>마법사에서 고른 '설치할 앱' · '목록 파일로 설치' (창을 다시 만든 뒤에도 남도록 정적)</summary>
         public static List<string> InstallIds = new List<string>();
         public static bool WantImport;
-        public static bool HasWork => InstallIds.Count > 0 || WantImport;
+        /// <summary>가져온 차림 파일의 앱: 모양이 바뀌어 창을 다시 만든 뒤 설치할 것</summary>
+        public static Dictionary<string, bool> ImportScopes;
+        public static bool HasWork => InstallIds.Count > 0 || WantImport || ImportScopes?.Count > 0;
 
         /// <summary>Main 에서 한 번: 완료 표시가 없고 설정 파일도 없으면 첫 실행. 설정이 이미 있으면(업데이트한 사용자) 본 것으로 침</summary>
         public static void Detect()

@@ -127,8 +127,10 @@ private fun Screen(act: MainActivity) {
         if (Updated.list.isNotEmpty()) item { UpdatedCard() }
         Store.status?.let { s -> item { Card(p) { Text(s, color = p.warn, fontSize = 14.sp); TextButton(onClick = { Store.status = null }) { Text(t("닫기", "Dismiss")) } } } }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(tab == 0, { tab = 0 }, label = { Text(t("폰 · 태블릿 앱", "Phone & tablet apps") + " ${mobile.size}" + if (updates > 0) t(" · 업데이트 $updates", " · $updates updates") else "") })
+                val tries = Tries.all.sumOf { it.left }
+                FilterChip(tab == 2, { tab = 2 }, label = { Text(t("새 소식", "What's new") + if (updates > 0) " $updates" else if (tries > 0) t(" · 써 볼 것 $tries", " · $tries to try") else "") })
                 FilterChip(tab == 1, { tab = 1 }, label = { Text(t("PC 앱", "PC apps") + " ${pc.size}") })
             }
         }
@@ -136,7 +138,7 @@ private fun Screen(act: MainActivity) {
             if (Variant.cur.appsPart) item { Variant.cur.Part(Slot.Apps, null) {} }
             if (updates > 1 || Store.updateQueue.isNotEmpty()) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (Store.updateQueue.isEmpty()) Button(onClick = { scope.launch { Store.startUpdateAll(ctx) } }, shape = Btn) { Text(t("모두 업데이트 ($updates)", "Update all ($updates)")) }
+                    if (Store.updateQueue.isEmpty()) { Button(onClick = { scope.launch { Store.startUpdateAll(ctx) } }, shape = Btn) { Text(t("모두 업데이트 ($updates)", "Update all ($updates)")) }; TextButton(onClick = { tab = 2 }) { Text(t("달라진 점 보기", "See what's new")) } }
                     else {
                         Text(t("차례로 업데이트하는 중 · 남은 ${Store.updateQueue.size}개", "Updating one by one · ${Store.updateQueue.size} left"), fontSize = 13.sp, color = p.text, modifier = Modifier.weight(1f))
                         TextButton(onClick = { Store.stopUpdateAll() }) { Text(t("그만", "Stop")) }
@@ -146,6 +148,9 @@ private fun Screen(act: MainActivity) {
             if (Store.overlaps.isNotEmpty()) item { Overlaps() }
             items(mobile, key = { it.id }) { MobileCard(it) }
             item { Text(t("앱은 GitHub 릴리스에서 직접 받습니다. 처음 설치할 때 'NowDock 에서 앱 설치 허용'을 한 번 켜야 합니다.", "Apps download straight from GitHub releases. The first install asks you to allow installs from NowDock."), fontSize = 12.sp, color = p.sub) }
+        } else if (tab == 2) {
+            item { NewsHead() }; items(Store.newsApps(), key = { "n" + it.id }) { NewsCard(it) }
+            if (Tries.all.isNotEmpty()) { item { TryHead() }; items(Tries.all.toList(), key = { "t" + it.id }) { TryCard(it) } }
         } else {
             items(pc, key = { it.id }) { a -> Variant.cur.Part(Slot.PcCard, a) { PcCard(a) } }
             item { Text(t("PC 앱은 PC 의 NowDock 으로 설치하세요. 여기서는 소개 페이지를 엽니다.", "Install PC apps with NowDock on the PC. Here you can open their pages."), fontSize = 12.sp, color = p.sub) }
@@ -190,7 +195,7 @@ private fun MobileCard(a: AppItem) {
                 Text(a.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.text)
                 val state = when {
                     have == null -> t("설치 안 됨", "Not installed") + (rel?.version?.let { " · v" + rel.versionText } ?: "")
-                    upd -> t("새 버전 ", "Update ") + "v${rel!!.versionText}" + t(" (지금 v$have)", " (now v$have)") + if (skip) t(" · 건너뜀", " · skipped") else ""
+                    upd -> t("새 버전 ", "Update ") + "v${rel!!.versionText}" + (if (rel.beta) t(" 베타", " beta") else "") + t(" (지금 v$have)", " (now v$have)") + if (skip) t(" · 건너뜀", " · skipped") else ""
                     else -> t("설치됨 · v", "Installed · v") + have
                 }
                 Text(state, fontSize = 13.sp, color = if (upd && !skip) p.warn else if (have != null) p.good else p.sub)
@@ -222,12 +227,10 @@ private fun MobileCard(a: AppItem) {
             TextButton(onClick = { notes = true }) { Text(t("변경 내역", "What's new")) }
             TextButton(onClick = { Store.setSkip(a.id, if (skip) null else rel!!.versionText) }) { Text(if (skip) t("다시 알리기", "Remind me") else t("이 업데이트 건너뛰기", "Skip this update")) }
         }
+        if (have != null && !compact) ChannelRow(a)
         Variant.cur.Part(Slot.AppMore, a) {}
     }
-    if (notes && rel != null) AlertDialog(onDismissRequest = { notes = false },
-        title = { Text(a.name + " v" + rel.versionText) },
-        text = { Text(notesPart(rel.notes).ifEmpty { t("(설명 없음)", "(no notes)") }, modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), fontSize = 14.sp) },
-        confirmButton = { TextButton(onClick = { notes = false }) { Text(t("닫기", "Close")) } })
+    if (notes && rel != null) NotesDialog(a, Store.newsOf(a), rel) { notes = false }
 }
 
 /** 겹치는 앱: 여러 판이 깔린 앱과 새 앱으로 바뀐 옛 앱. 고른 것만 지움 (처음에는 아무것도 고르지 않음) */
@@ -358,6 +361,7 @@ private fun Settings() {
         OutlinedButton(onClick = { Store.wizard = true }, shape = Btn) { Text(t("처음 설정 다시…", "Run first-run setup again…")) }
         SelfVersion()
         AfterUpdateSettings()
+        MoveSettings()
         PurgeAll()
         Labs()
         Text(t("문의 · 후원", "Contact & support"), fontWeight = FontWeight.Bold, color = p.text)

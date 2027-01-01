@@ -273,7 +273,7 @@ Windows 설정에서 꺼 둠	turned off in Windows settings
 자동 실행	Autostart
 프로그램 파일이 켠 뒤에 바뀌었습니다. 앱을 끝내고 다시 켜서 해 보세요.	The program file changed after it was started. Quit the app, start it again and retry.
 보호된 폴더의 권한이 바뀌어 있어 멈췄습니다: {0}	Stopped, because the permissions of the protected folder were changed: {0}
-이 릴리스에는 파일이 진짜인지 확인할 값이 없어, 관리자 권한으로는 설치하지 않습니다.	This release has no value to verify the file with, so it is not installed with administrator rights.
+이 릴리스에는 파일이 진짜인지 확인할 값이 없어 설치하지 않습니다. 잠시 뒤 다시 해 보세요.	There is no value to verify this file with right now, so it is not installed. Please try again later.
 받은 파일이 릴리스의 것과 달라 지웠습니다. 잠시 뒤 다시 해 보세요.	The downloaded file did not match the release and was deleted. Please try again later.
 {0} 을(를) 관리자 권한으로 켰습니다.	{0} started with administrator rights.
 업데이트한 뒤 다시 켜기	Reopen after updating
@@ -284,6 +284,7 @@ v{0} 설치를 시작했습니다. 앱은 켜지 않습니다.	Installing v{0}. 
 새 버전 v{0} 이 있습니다 (지금 v{1})	Version {0} is available (you have v{1})
 이 앱은 런처에서 업데이트합니다.	This app is updated from the launcher.
 앱 이름이 바뀌어 자동 실행을 새 이름으로 다시 등록해야 합니다. 고른 방식은 그대로입니다.	The app has a new name, so start-up needs to be registered again under it. The option you chose stays the same.
+(시험 중)	(testing)
 취소하는 중… 지금 하던 것만 마치고 멈춥니다.	Cancelling… It stops after finishing the current step.
 {0}초 동안 아무것도 오지 않아 받기를 멈췄습니다. 인터넷 연결을 확인하고 다시 해 보세요.	Nothing arrived for {0} seconds, so the download was stopped. Check your internet connection and try again.
 릴리스에 이 파일이 없습니다 (404)	The release does not have this file (404)

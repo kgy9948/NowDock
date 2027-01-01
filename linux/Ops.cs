@@ -11,6 +11,11 @@ using NowKit;
 
 namespace LauncherNow
 {
+    public enum Step { Wait, Get, Install, Done }
+    /// <summary>한꺼번에 하는 일의 앱 하나: 어디까지 했는지와 결과</summary>
+    public sealed class BatchItem { public AppEntry App; public string Ver, Error; public bool Good, Cancelled; public Step Step; public double At; public ReleaseInfo Pick; }   // Pick: 정해진 릴리스로 (null 이면 최신)
+    public sealed class BatchRun { public List<BatchItem> Items = new(); public readonly Gate Gate = new(); public readonly CancellationTokenSource Stop = new(); public string Say; public static BatchRun Of(IEnumerable<AppEntry> l) => new() { Items = l.Select(a => new BatchItem { App = a, Ver = a.Latest?.VerText }).ToList() }; }
+
     public static partial class Ops
     {
         public static bool DefaultAllUsers => false;
@@ -26,12 +31,43 @@ namespace LauncherNow
         /// <summary>정해진 릴리스로 설치 (버전 고르기)</summary>
         public static async Task InstallAsync(AppEntry a, ReleaseInfo r, string asset, Action<double, string> p, CancellationToken ct)
         {
-            var i = LinuxApps.Of(a); string url = r.UrlOf(asset), tmp = Path.Combine(DownDir, Path.GetFileName(asset)); p(0, I18n.F("{0} v{1} 받는 중…", a.Name, r.VerText)); r.Info.TryGetValue(asset, out var info); string sha = await Updater.ShaAsync(r, asset).ConfigureAwait(false);
+            string bad = Trust.File(a, r.UrlOf(asset)) ?? (Trust.Name(asset) ? null : I18n.T("이 앱의 릴리스에 올라온 파일이 아니라서 받지 않았습니다.")); if (bad != null) throw new IOException(bad); var i = LinuxApps.Of(a); string url = r.UrlOf(asset), tmp = Path.Combine(DownDir, Path.GetFileName(asset)); p(0, I18n.F("{0} v{1} 받는 중…", a.Name, r.VerText)); r.Info.TryGetValue(asset, out var info); string sha = await Trust.DigestAsync(a, r, asset, url).ConfigureAwait(false); string full = Room(info.size); if (full != null) throw new IOException(full);
             void At(double x) => p(x * 0.92, I18n.F("{0} v{1} 받는 중… {2}%", a.Name, r.VerText, (int)(x * 100)));
-            if (Edition.Get == null || !await Edition.Get(a, url, tmp, info.size, At, ct).ConfigureAwait(false)) await Updater.DownloadAsync(url, tmp, info.size, new Cli.Direct(At), ct, sha).ConfigureAwait(false);
-            else if (sha != null && await Updater.HashAsync(tmp, ct).ConfigureAwait(false) != sha) { File.Delete(tmp); throw new IOException(I18n.T("받은 파일의 SHA-256 이 다릅니다. 다시 받아 주세요")); }
-            ct.ThrowIfCancellationRequested(); p(0.93, I18n.F("{0} 설치하는 중…", a.Name)); await Task.Run(() => { Edition.BeforeChange(new List<AppEntry> { a }, a.Installed ? "update" : "install", (x, m) => { }); Put(a, tmp, r.VerText, sha); }, CancellationToken.None).ConfigureAwait(false); try { File.Delete(tmp); } catch (IOException) { }
+            if (Edition.Get == null || !await Edition.Get(a, url, tmp, info.size, At, ct).ConfigureAwait(false)) await Fetch.GetAsync(url, tmp, info.size, sha, At, ct).ConfigureAwait(false);
+            else if (await Updater.HashAsync(tmp, ct).ConfigureAwait(false) != sha) { File.Delete(tmp); throw new IOException(I18n.T("받은 파일의 SHA-256 이 다릅니다. 다시 받아 주세요")); }
+            ct.ThrowIfCancellationRequested(); p(0.93, I18n.F("{0} 설치하는 중…", a.Name)); await Task.Run(() => { Edition.BeforeChange(new List<AppEntry> { a }, a.Installed ? r.Ver < a.InstalledVer ? "back" : "update" : "install", (x, m) => { }); Put(a, tmp, r.VerText, sha); }, CancellationToken.None).ConfigureAwait(false); try { File.Delete(tmp); } catch (IOException) { }
             LinuxApps.Fill(a); Kit.Log((a.Installed ? "설치함 " : "설치 확인 안 됨 ") + a.Name + " " + r.VerText);
+        }
+
+        /// <summary>그 폴더가 있는 디스크에 남은 자리. 모르면 -1</summary>
+        static long Free(string dir) { try { while (!Directory.Exists(dir)) dir = Path.GetDirectoryName(dir); return new DriveInfo(dir).AvailableFreeSpace; } catch (Exception) { return -1; } }
+        /// <summary>받고 바꿔 끼울 자리가 모자라면 그 말 (옛 파일 · 받은 파일 · 새 파일이 잠깐 함께 있음)</summary>
+        static string Room(long size) { foreach (var d in new[] { DownDir, LinuxApps.Root }) { long f = Free(d); if (f >= 0 && f < size * 2 + (50L << 20)) return I18n.F("디스크에 자리가 모자랍니다. {0} 이 더 필요하고 {1} 남았습니다.", Kit.Size(size * 2 + (50L << 20)), Kit.Size(f)); } return null; }
+        /// <summary>자리가 거의 없으면 한 줄 (설치 전에 알림). 넉넉하면 null</summary>
+        public static string Tight(IEnumerable<AppEntry> apps, long keep = 1L << 30) { long need = apps.Sum(a => a.LatestAssetSize) * 2, f = Free(LinuxApps.Root); return f >= 0 && f - need < keep ? I18n.F("디스크에 {0} 만 남아 있습니다. 거의 차면 앱과 시스템이 멈출 수 있으니 자리를 먼저 비우는 편이 좋습니다.", Kit.Size(f)) : null; }
+
+        /// <summary>여러 앱을 차례로 (또는 3개씩 함께) 받아 설치: 하나가 안 돼도 나머지는 하고, 잠시 멈추면 받은 데부터 이어 감. 다른 NowDock 과 겹치지 않게 차례를 지킴</summary>
+        public static async Task RunAsync(BatchRun run, string op, bool parallel)
+        {
+            string title = op switch { "install" => "설치", "update" => "업데이트", "back" => "버전 바꾸기", _ => "다시 설치" }; var ct = run.Stop.Token; InstallLock one = null;
+            try
+            {
+                try { one = await InstallLock.TakeAsync(m => run.Say = m, ct).ConfigureAwait(false); run.Say = null; } catch (OperationCanceledException) { }
+                if (one != null) Journal.Begin(op, run.Items.Select(x => (x.App.Id, x.Ver)));
+                async Task One(BatchItem x)
+                {
+                    var a = x.App; while (true)
+                    {
+                        try { ct.ThrowIfCancellationRequested(); await run.Gate.WaitAsync(ct).ConfigureAwait(false); } catch (OperationCanceledException) { x.Cancelled = true; break; }
+                        using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, run.Gate.Token); void P(double v, string m) { x.At = Math.Min(1, v / .92); x.Step = v >= .93 ? Step.Install : Step.Get; run.Say = m; }
+                        try { x.Step = Step.Get; if (x.Pick != null) await InstallAsync(a, x.Pick, x.Pick.Match(a.AssetPattern), P, both.Token).ConfigureAwait(false); else await InstallAsync(a, P, both.Token, op == "reinstall").ConfigureAwait(false); x.Good = true; break; }
+                        catch (Exception ex) { if (ct.IsCancellationRequested) { x.Cancelled = true; break; } if (both.IsCancellationRequested) { x.Step = Step.Wait; continue; } x.Error = Kit.Why(ex); Kit.Log(title + " 실패 " + a.Name + ": " + ex); break; }
+                    }
+                    x.Step = Step.Done; History(title, a, x.Good ? a.InstalledVersion : x.Ver, x.Good ? null : x.Error ?? "취소했습니다");
+                }
+                if (parallel && run.Items.Count > 1) { using var gate = new SemaphoreSlim(3); await Task.WhenAll(run.Items.Select(async x => { await gate.WaitAsync().ConfigureAwait(false); try { await One(x).ConfigureAwait(false); } finally { gate.Release(); } })).ConfigureAwait(false); } else foreach (var x in run.Items) await One(x).ConfigureAwait(false);
+            }
+            finally { if (one != null) Journal.End(); one?.Dispose(); }
         }
 
         /// <summary>받은 AppImage 를 제자리에 두고 메뉴 · 명령을 등록. 도중에 실패해도 옛 판은 그대로</summary>

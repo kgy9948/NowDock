@@ -60,6 +60,10 @@ namespace LauncherNow
                     case "uninstall": case "remove": return DoCmd(a, "uninstall", cts.Token);
                     case "export": return ExportCmd(a);
                     case "import": return ImportCmd(a, cts.Token);
+                    case "news": return NewsCmd(a);
+                    case "channel": return ChannelCmd(a);
+                    case "back": return BackCmd(a, cts.Token);
+                    case "tries": return TriesCmd(a);
                     case "labs": return LabsCmd(a);
                     case "scan": return ScanCmd(a, cts.Token);
                     case "dedupe": return DedupeCmd(a, cts.Token);
@@ -83,9 +87,13 @@ namespace LauncherNow
                 ("install <앱>...", "설치 (모든 사용자용은 관리자 권한 요청 한 번)"),
                 ("folder [<폴더> | off]", "새로 설치할 폴더 보기 · 정하기 (그 아래에 앱마다 폴더, off: 기본 위치)"),
                 ("update [<앱>... | --all] [--run | --no-run]", "업데이트 (--all 또는 앱을 안 주면 업데이트가 있는 것 모두). --run: 끝나면 앱 실행, --no-run: 실행 안 함 (기본: 설정대로)"),
+                ("news [<앱>...]", "쓰는 버전 뒤로 달라진 점 (앱을 안 주면 업데이트가 있는 것 모두)"),
+                ("channel [<앱> [normal | beta | default]]", "앱마다 정식만 받을지 베타도 받을지 (default: 전체 설정대로)"),
+                ("back <앱> [<버전>] [--run | --no-run]", "바로 전 버전(또는 그 버전)으로 되돌리기"),
+                ("tries [done <앱> [<번호>]]", "업데이트했지만 아직 써 보지 않은 것 (done: 써 봤다고 지움)"),
                 ("uninstall <앱>...", "제거 (설정은 남김)"),
-                ("export [<파일>]", "설치한 앱 목록을 파일(JSON)로 저장 (파일을 안 주면 화면에)"),
-                ("import <파일>", "목록 파일의 앱 중 설치 안 된 것을 목록에 적힌 위치로 설치"),
+                ("export [<파일>]", "앱 목록 · 앱마다 고른 것 · NowDock 설정을 파일(JSON)로 (파일을 안 주면 화면에)"),
+                ("import <파일> [--settings | --no-settings]", "그 파일의 앱 중 없는 것을 설치하고 고른 것 · 설정을 맞춤 (--no-settings: 앱만, --settings: 설정만)"),
                 ("scan [<폴더>...] [--all]", "모든 물리 디스크(또는 준 폴더)에서 Now 앱을 찾고 중복 검사 (--all: 개발 빌드 · 임시 사본도)"),
                 ("scan [<폴더>...] --duplicates [--json]", "겹치는 앱마다 남길 것과 지울 만한 것"),
                 ("dedupe --keep <폴더> --remove <폴더>...", "하나만 남기고 고른 사본 지우기 (설정은 그대로, 사본은 휴지통으로)"),
@@ -99,7 +107,45 @@ namespace LauncherNow
             if (!online) return;
             try { Catalog.FetchRemoteAsync().Wait(); } catch { }
             Catalog.RefreshInstalled();
-            Catalog.FetchReleasesAsync(true).Wait();
+            Catalog.FetchReleasesAsync(true).Wait(); Tries.Look(Lines());
+        }
+        static string[] Lines() { try { string f = System.IO.Path.Combine(Kit.DataDir, "history.txt"); return System.IO.File.Exists(f) ? System.IO.File.ReadAllLines(f) : null; } catch (System.IO.IOException) { return null; } }
+        /// <summary>오래된 목록으로 답했으면 그렇다고 (오류 쪽으로)</summary>
+        static void TellOld() { if (Catalog.OldNote != null) Cli.Err("! " + Catalog.OldNote); }
+
+        /// <summary>nowdock news [앱…]: 쓰는 버전 뒤로 달라진 점</summary>
+        static int NewsCmd(List<string> a)
+        {
+            Load(true); var l = a.Select(Find).ToList(); if (l.Contains(null)) { Cli.Err(I18n.F("없는 앱: {0} (nowdock list)", a[l.IndexOf(null)])); return 2; } bool ask = l.Count > 0; if (!ask) l = PcApps.Where(x => x.HasUpdate).ToList();
+            var all = l.Select(x => ask ? News.FullAsync(x).GetAwaiter().GetResult() : News.For(x)).ToList(); TellOld();
+            if (Cli.Json) { Cli.JsonOut(all.Select(n => (object)new Dictionary<string, object> { ["id"] = n.App.Id, ["version"] = n.App.InstalledVersion, ["latest"] = n.App.Latest?.Ver?.ToString(3), ["size"] = (double)n.App.LatestAssetSize, ["skipped"] = n.App.Skipped, ["missingBefore"] = n.Missing, ["releases"] = n.Items.Select(i => (object)new Dictionary<string, object> { ["version"] = i.R.VerText, ["beta"] = i.R.Pre, ["published"] = i.R.Published > DateTime.MinValue ? i.R.Published.ToString("yyyy-MM-dd") : null, ["points"] = Notes.Points(i.R).Select(p => (object)p.Text).ToList() }).ToList() }).ToList()); return 0; }
+            if (all.All(n => n.Items.Count == 0)) { if (Catalog.CheckError != null) { Cli.Err("! " + I18n.F("새 버전을 확인하지 못했습니다. {0}", I18n.T(Catalog.CheckError))); return 1; } Cli.Out(I18n.T("쓰는 버전 뒤로 달라진 것이 없습니다.")); return 0; }
+            foreach (var n in all.Where(n => n.Items.Count > 0)) { Cli.Out(n.App.Name + "  " + (n.App.Installed ? "v" + n.App.InstalledVersion + " → " : "") + "v" + n.Items[0].R.VerText + (n.App.Skipped ? "  (" + I18n.T("건너뜀") + ")" : "")); foreach (var i in n.Items) { Cli.Out("  v" + i.R.VerText + (i.R.Pre ? " " + I18n.T("베타") : "") + (i.R.Published > DateTime.MinValue ? "  " + i.R.Published.ToLocalTime().ToString("yyyy-MM-dd") : "")); foreach (var p in Notes.Points(i.R)) Cli.Out("    - " + p.Text); } if (n.Missing != null) Cli.Out("  " + n.MissingText); Cli.Out(""); } return 0;
+        }
+        static int ChannelCmd(List<string> a)
+        {
+            Load(false); if (a.Count == 0) { var l = PcApps.Where(x => x.Repo != null && (x.Installed || Channel.Get(x) != "")).ToList(); if (Cli.Json) Cli.JsonOut(l.Select(x => (object)MiniJson.O("id", x.Id, "channel", Channel.Beta(x) ? "beta" : "normal", "own", Channel.Get(x) != "")).ToList()); else Cli.Table(new[] { I18n.T("앱"), I18n.T("받을 버전"), "" }, l.Select(x => (IList<string>)new[] { x.Name, I18n.T(Channel.Beta(x) ? "베타도 받기" : "정식 버전만"), Channel.Get(x) != "" ? I18n.T("따로 고름") : "" })); return 0; }
+            var e = Find(a[0]); if (e == null) { Cli.Err(I18n.F("없는 앱: {0} (nowdock list)", a[0])); return 2; } string v = a.Count > 1 ? a[1].ToLowerInvariant() : null; if (v != null && v != "normal" && v != "beta" && v != "default") { Cli.Err("channel <앱> normal | beta | default"); return 2; }
+            if (v != null) Channel.Set(e, v == "default" ? "" : v); Cli.Out(e.Name + ": " + I18n.T(Channel.Beta(e) ? "베타도 받기" : "정식 버전만")); return 0;
+        }
+        static int BackCmd(List<string> a, CancellationToken ct)
+        {
+            bool yes = Cli.Flag(a, "--run"), no = Cli.Flag(a, "--no-run"); if (a.Count == 0 || yes && no) { Cli.Err("back <앱> [<버전>] [--run | --no-run]"); return 2; } Load(true); var x = Find(a[0]); if (x == null) { Cli.Err(I18n.F("없는 앱: {0} (nowdock list)", a[0])); return 2; } if (!x.Installed) { Cli.Err(x.Name + ": " + I18n.T("설치되어 있지 않음")); return 1; }
+            var v = a.Count > 1 ? Updater.Parse(a[1]) : null; if (a.Count > 1 && v == null) { Cli.Err(I18n.F("없는 버전: {0}", a[1])); return 2; } ReleaseInfo F() => v == null ? Tries.Before(x) : Catalog.Known(x).FirstOrDefault(y => y.Ver == v && Catalog.AssetFor(x, y) != null); var r = F(); if (r == null && !x.Own) { try { Catalog.ApiAsync(x.Repo, 60).GetAwaiter().GetResult(); } catch (Exception ex) { Kit.Log(ex.Message); } r = F(); }
+            if (r == null) { Cli.Err("! " + x.Name + ": " + I18n.T("되돌릴 수 있는 버전을 찾지 못했습니다.")); return 1; } if (r.Ver == x.InstalledVer) { Cli.Out(x.Name + ": v" + r.VerText); return 0; }
+            if (!Cli.Confirm(I18n.F("{0} 을(를) v{1} 에서 v{2} 로 되돌릴까요?", x.Name, x.InstalledVersion, r.VerText) + " " + I18n.T("앱의 설정과 데이터는 그대로 둡니다. 옛 버전은 새 버전이 만든 설정을 읽지 못할 수 있습니다."))) return 1;
+            Dictionary<string, RunState> was = null; var one = new List<AppEntry> { x }; Edition.BeforeChange(one, "back", (p, m) => { }); var res = Ops.BatchAsync(one, "back", null, false, false, (p, m) => { if (m != null) Cli.Progress(I18n.T(m)); }, ct, () => { was = AfterUpdate.Look(one); return System.Threading.Tasks.Task.CompletedTask; }, new BatchRun { Picks = new Dictionary<string, ReleaseInfo> { [x.Id] = r } }).GetAwaiter().GetResult(); int code = Report(res, "back"); if (res[0].Good) Tries.WentBack(x, r);
+            if (was != null && res[0].Good && !res[0].Restart) { var after = AfterUpdate.RunAsync(one, 2, was, yes ? true : no ? false : (bool?)null).GetAwaiter().GetResult(); if (after.Text.Length > 0) Cli.Out(after.Text); } return code;
+        }
+        /// <summary>nowdock tries [done 앱 [번호]]</summary>
+        static int TriesCmd(List<string> a)
+        {
+            Load(false); if (a.Count > 0)
+            {
+                if (a[0].ToLowerInvariant() != "done" || a.Count < 2 || a.Count > 3) { Cli.Err("tries [done <앱> [<번호>]]"); return 2; } var x = Find(a[1]); if (x == null) { Cli.Err(I18n.F("없는 앱: {0} (nowdock list)", a[1])); return 2; } var it = Tries.All().FirstOrDefault(y => y.Id == x.Id); int n = 0; if (it == null || a.Count == 3 && (!int.TryParse(a[2], out n) || n < 1 || n > it.Points.Count)) { Cli.Err(x.Name + ": " + I18n.T(it == null ? "써 볼 것이 없습니다." : "번호가 맞지 않습니다.")); return 2; } Tries.Done(x.Id, a.Count == 3 ? n - 1 : -1);
+            }
+            var l = Tries.All(); if (Cli.Json) { Cli.JsonOut(l.Select(x => (object)new Dictionary<string, object> { ["id"] = x.Id, ["from"] = x.From, ["to"] = x.To, ["points"] = x.Points.Select((p, i) => (object)MiniJson.O("n", (double)(i + 1), "version", p.Ver, "text", p.Text, "done", p.Done)).ToList() }).ToList()); return 0; }
+            if (l.Count == 0) { Cli.Out(I18n.T("써 볼 것이 없습니다.")); return 0; } foreach (var x in l) { Cli.Out(x.App.Name + "  " + (x.From.Length > 0 ? "v" + x.From + " → " : "") + "v" + x.To); for (int i = 0; i < x.Points.Count; i++) if (!x.Points[i].Done) Cli.Out("  " + (i + 1) + ". " + x.Points[i].Text); } return 0;
         }
         static IEnumerable<AppEntry> PcApps => Catalog.Apps.Where(x => x.IsPc);
 
@@ -119,7 +165,7 @@ namespace LauncherNow
                 x.Latest == null ? (online ? "?" : "") : x.Latest.Error != null ? I18n.T(x.CheckError == null ? "릴리스 없음" : "확인 실패") : x.Latest.VerText,
                 x.HasUpdate ? I18n.T(x.Skipped ? "업데이트 있음 (건너뜀)" : "업데이트 있음") : ""
             }));
-            int n = apps.Count(x => x.HasUpdate && !x.Skipped);
+            TellOld(); int n = apps.Count(x => x.HasUpdate && !x.Skipped);
             if (n > 0) Cli.Out(I18n.F("업데이트 {0}개 — nowdock update --all", n));
             if (online && Catalog.CheckError != null) Cli.Err("! " + I18n.F("새 버전을 확인하지 못했습니다. {0}", I18n.T(Catalog.CheckError)));
             return 0;
@@ -202,9 +248,9 @@ namespace LauncherNow
 
         static int ImportCmd(List<string> a, CancellationToken ct)
         {
-            if (a.Count == 0) { Cli.Err(I18n.T("목록 파일을 주세요 (nowdock export 로 만든 것).")); return 2; }
-            Load(true);
-            var list = AppList.Read(System.IO.File.ReadAllText(a[0]), out var unknown);
+            bool noset = Cli.Flag(a, "--no-settings"), onlyset = Cli.Flag(a, "--settings"); if (a.Count == 0 || noset && onlyset) { Cli.Err(I18n.T("목록 파일을 주세요 (nowdock export 로 만든 것).")); return 2; }
+            Load(!onlyset); string json = System.IO.File.ReadAllText(a[0]);
+            var list = AppList.Read(json, out var unknown); var set = noset ? new Dictionary<string, string>() : AppList.Settings(json); if (set.Count > 0) { AppList.Apply(set); Cli.Out(I18n.F("고른 것과 설정 {0}가지를 맞췄습니다.", set.Count)); } if (onlyset) return 0;
             foreach (var u in unknown) Cli.Out(u + ": " + I18n.T("모르는 앱 (건너뜀)"));
             foreach (var x in list.Where(x => x.a.Installed)) Cli.Out(x.a.Name + ": " + I18n.T("이미 설치됨"));
             foreach (var x in list.Where(x => !x.a.Installed && !x.a.Released)) Cli.Out(x.a.Name + ": " + I18n.T("받을 수 있는 릴리스가 없음"));

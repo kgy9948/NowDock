@@ -204,3 +204,11 @@ notes <앱>	notes <app>
 프로그램 파일이 없습니다. '⋯ › 다시 설치'로 고칠 수 있습니다.	Its program file is missing. ⋯ › Reinstall fixes this.
 프로그램 파일에 실행 권한이 없습니다. '⋯ › 다시 설치'로 고칠 수 있습니다.	Its program file is not executable. ⋯ › Reinstall fixes this.
 켜지자마자 꺼졌습니다 (종료 코드 {0}).	It closed right after starting (exit code {0}).
+설치한 앱 목록, 앱마다 고른 것(정식 · 베타, 건너뛴 버전), 모양과 언어를 파일 하나에 담습니다. 다른 컴퓨터나 폰의 NowDock 에서 열면 같은 차림으로 맞춥니다. 앱 안의 설정과 계정은 들어가지 않습니다.	Puts your app list, your choices for each app (normal or beta, skipped versions), and the look and language into one file. Open it in NowDock on another computer or a phone to get the same set. Settings and accounts inside the apps are not included.
+디스크에 자리가 모자랍니다. {0} 이 더 필요하고 {1} 남았습니다.	Not enough disk space. {0} is needed and {1} is left.
+디스크에 {0} 만 남아 있습니다. 거의 차면 앱과 시스템이 멈출 수 있으니 자리를 먼저 비우는 편이 좋습니다.	Only {0} is left on the disk. Apps and the system can stop working when it is nearly full, so it is better to free some space first.
+정식 버전만 받기	Normal versions only
+이 앱은 베타도 받기…	Get betas of this app…
+바로 전 버전으로 되돌리기	Go back to the version before
+켜져 있던 {0} 은(는) 껐다가 다시 켜면 새 버전입니다.	{0} was open: close it and open it again to get the new version.
+파일로 저장	Save to a file

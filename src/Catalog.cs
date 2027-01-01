@@ -110,14 +110,14 @@ namespace LauncherNow
 
         public static void LoadLocal()
         {
-            string json = null;
-            try { if (File.Exists(CachePath)) json = File.ReadAllText(CachePath, Encoding.UTF8); } catch { }
+            object had = null; string json = null;   // 받아 둔 목록이 깨졌으면 (쓰다가 PC 가 꺼짐 등) 없는 것으로 보고 내장본
+            try { if (File.Exists(CachePath)) had = MiniJson.Parse(json = File.ReadAllText(CachePath, Encoding.UTF8)); } catch (Exception ex) { Kit.Log("받아 둔 앱 목록이 깨져 내장된 것을 씀: " + ex.Message); had = null; try { File.Delete(CachePath); } catch { } }
             string embedded;
             using (var s = typeof(Catalog).Assembly.GetManifestResourceStream("catalog.json"))
             using (var r = new StreamReader(s, Encoding.UTF8)) embedded = r.ReadToEnd();
             // 받아 둔 것은 내장본보다 새 판(version 이 더 큼)일 때만. 같은 판이면 내장본 (받아 둔 것이 옛 내용일 수 있음 — 최신은 곧 FetchRemoteAsync 가 받음)
             _embeddedVer = MiniJson.Num(MiniJson.Parse(embedded), 0, "version");
-            if (json == null || MiniJson.Num(MiniJson.Parse(json), 0, "version") <= _embeddedVer) json = embedded;
+            if (MiniJson.Obj(had) == null || MiniJson.Num(had, 0, "version") <= _embeddedVer) json = embedded;
             if (!Apply(json)) Apply(embedded);
             RefreshInstalled();
         }
@@ -156,7 +156,7 @@ namespace LauncherNow
                 {
                     // 이미 받은 릴리스 정보는 유지
                     foreach (var a in Apps) { var o = keep.FirstOrDefault(x => x.Id == a.Id); if (o != null) { a.Latest = o.Latest; a.LatestAssetUrl = o.LatestAssetUrl; a.LatestAssetSize = o.LatestAssetSize; a.LatestAssetName = o.LatestAssetName; a.LatestAssetSha = o.LatestAssetSha; } }
-                    File.WriteAllText(CachePath, j, new UTF8Encoding(false));
+                    Trust.Write(CachePath, j);
                     RefreshInstalled();
                     Changed?.Invoke();
                 }
@@ -235,6 +235,9 @@ namespace LauncherNow
                 foreach (var m in MiniJson.Arr(MiniJson.Get(o, "modify")) ?? new List<object>())
                     a.Modify.Add(new ModifyItem { Label = MiniJson.Str(m, "label"), On = MiniJson.Str(m, "on"), Off = MiniJson.Str(m, "off"), Status = MiniJson.Str(m, "status"), Admin = MiniJson.Bool(m, false, "admin") });
                 // 마인크래프트 팩은 새 형식(prefix · mc 목록)만. 1.6.0 까지의 런처는 minecraft 종류를 모두 숨기므로 카탈로그에 넣어도 됨
+                // 받은 목록이라도 경로 · 명령 · 저장소가 될 값은 그대로 믿지 않음: 이상한 앱은 통째로 뺌
+                if (!Trust.Name(a.Id) || !Trust.Name(a.Name) || a.Repo != null && !Trust.Repo(a.Repo) || !a.Names.All(n => (n.Key == null || Trust.Name(n.Key)) && (n.Exe == null || Trust.Name(n.Exe) && n.Exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) && (n.Cli == null || Trust.Name(n.Cli))) || !Trust.Args(a.InstallArgs) || !Trust.Args(a.UninstallArgs) || !Trust.Pattern(a.AssetPattern))
+                { Kit.Log("목록에서 뺌 (적힌 값이 이상함): " + (Trust.Name(a.Id) ? a.Id : "?")); continue; }
                 if (a.Id != null && a.Name != null && (!a.IsMc || MiniJson.Str(o, "install", "prefix") != null && MiniJson.Arr(MiniJson.Get(o, "install", "mc")) != null)) list.Add(a);
             }
             return list;
@@ -344,7 +347,7 @@ namespace LauncherNow
         {
             var repos = Apps.Where(a => a.Repo != null && a.InstallType != "mobile").Select(a => a.Repo).Distinct().ToList();
             var man = await ManifestAsync().ConfigureAwait(false);
-            if (man != null) Manifest = man;
+            if (man != null) Manifest = man; if (force) _quiet = DateTime.MinValue; UsedOld = false;
             // 이 판에서만 다루는 저장소는 다른 길로 물어 늦을 수 있음 → 나머지를 먼저 보여 줌
             var slow = new HashSet<string>(Apps.Where(a => a.Own && a.Repo != null).Select(a => a.Repo)); var late = repos.Where(slow.Contains).Select(r => ReleaseFor(r, force, man)).ToList();
             var got = await Task.WhenAll(repos.Where(r => !slow.Contains(r)).Select(r => ReleaseFor(r, force, man))).ConfigureAwait(false);
@@ -370,22 +373,65 @@ namespace LauncherNow
                 var m = MiniJson.Parse(j);
                 if (MiniJson.Str(m, "owner") != Owner) return null;
                 long gen = (long)MiniJson.Num(m, 0, "generated");
+                var repos = MiniJson.Obj(MiniJson.Get(m, "repos")); OldList = repos; OldAt = DateTimeOffset.FromUnixTimeSeconds(Math.Max(0, Math.Min(gen, 253402300000))).LocalDateTime;
                 if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - gen > 3 * 3600) { Kit.Log("releases.json 이 오래됨 → 저장소마다 확인"); return null; }
-                return MiniJson.Obj(MiniJson.Get(m, "repos"));
+                return repos;
             }
             catch (Exception ex) { Kit.Log("releases.json 받기 실패: " + ex.GetBaseException().Message); return null; }
         }
 
         /// <summary>마지막으로 받은 releases.json 의 repos (변경 내역 · 이전 버전에 씀)</summary>
         public static Dictionary<string, object> Manifest;
+        /// <summary>오래된 것까지 친 마지막 목록과 만든 때. GitHub 이 답하지 않을 때만 씀</summary>
+        static Dictionary<string, object> OldList; static DateTime OldAt;
+        /// <summary>이번 확인에서 오래된 목록을 대신 썼는가. 그때 화면에 적을 말 (아니면 null)</summary>
+        public static bool UsedOld; public static string OldNote => UsedOld ? I18n.F("GitHub 이 지금은 답하지 않아 {0} 에 만든 목록을 보여 줍니다. 그 뒤에 나온 버전은 아직 안 보일 수 있습니다.", OldAt.ToString("yyyy-MM-dd HH:mm")) : null;
+        /// <summary>목록에 없는 저장소를 GitHub 에 직접 물은 답</summary>
+        static readonly Dictionary<string, List<ReleaseInfo>> _api = new Dictionary<string, List<ReleaseInfo>>(StringComparer.OrdinalIgnoreCase);
+        static DateTime _quiet = DateTime.MinValue;   // 요청 한도에 걸림: 이때까지는 묻지 않음 (앱마다 물어 봐야 모두 거절)
+        internal static string DigestIn(object assets, string url) => (MiniJson.Arr(assets) ?? new List<object>()).Where(x => string.Equals(MiniJson.Str(x, "browser_download_url"), url, StringComparison.OrdinalIgnoreCase)).Select(Updater.Digest).FirstOrDefault(d => d != null);
+        /// <summary>받은 목록(오래된 것도)에서 같은 주소의 SHA-256. 모르면 null</summary>
+        internal static string DigestOf(string repo, string url) { foreach (var m in new[] { Manifest, OldList }) if (m != null && repo != null && m.TryGetValue(repo.Substring(repo.IndexOf('/') + 1), out var l)) foreach (var r in MiniJson.Arr(l) ?? new List<object>()) { var d = DigestIn(MiniJson.Get(r, "assets"), url); if (d != null) return d; } return null; }
+
+        /// <summary>GitHub 에 이 저장소의 릴리스들을 직접 물음 (per = 몇 개까지). 답하지 않으면 예외, 저장소 · 릴리스가 없으면 빈 목록</summary>
+        internal static async Task<List<ReleaseInfo>> ApiAsync(string repo, int per = 20)
+        {
+            if (!Trust.Repo(repo)) throw new ArgumentException("repo"); if (DateTime.UtcNow < _quiet) throw new System.IO.IOException(I18n.T("GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요"));
+            using (var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, "https://api.github.com/repos/" + repo + "/releases?per_page=" + per))
+            {
+                req.Headers.Accept.ParseAdd("application/vnd.github+json");
+                using (var resp = await Updater.Within(Updater.Http.SendAsync(req)).ConfigureAwait(false))
+                {
+                    int code = (int)resp.StatusCode; if (code == 404) return new List<ReleaseInfo>();
+                    if (code == 403 || code == 429) { _quiet = DateTime.UtcNow.AddMinutes(10); throw new System.IO.IOException(I18n.T("GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요")); }
+                    if (!resp.IsSuccessStatusCode) throw new System.IO.IOException("HTTP " + code);
+                    var l = (MiniJson.Arr(MiniJson.Parse(await Updater.Within(resp.Content.ReadAsStringAsync()).ConfigureAwait(false))) ?? throw new System.IO.IOException(I18n.T("GitHub 의 답을 읽지 못했습니다"))).Where(o => !MiniJson.Bool(o, false, "draft")).Select(o => ParseRelease(o, repo)).Where(r => r != null).OrderByDescending(r => r.Ver).ToList();
+                    lock (_api) _api[repo] = l; return l;
+                }
+            }
+        }
+        /// <summary>사이트 목록에 없을 때: GitHub 에 묻고, 답하지 않으면 오래된 목록, 그것도 없으면 (Windows) 릴리스 페이지</summary>
+        internal static async Task<ReleaseInfo> AskAsync(string repo)
+        {
+            string why;
+            try { return (await ApiAsync(repo).ConfigureAwait(false)).FirstOrDefault(r => !r.Pre || Edition.Prerelease) ?? new ReleaseInfo { Error = NoRelease }; } catch (Exception ex) { why = ex.GetBaseException().Message; }
+            var old = FromManifest(OldList, repo); if (old != null) { UsedOld = true; return old; }
+#if LINUX
+            return new ReleaseInfo { Error = why };
+#else
+            if (DateTime.UtcNow >= _quiet) return new ReleaseInfo { Error = why };
+            return await Updater.LatestAsync(repo, "-").ConfigureAwait(false);
+#endif
+        }
 
         /// <summary>releases.json 에서 저장소의 가장 높은 정식 릴리스 (초안 제외, 베타는 받겠다고 했을 때만). 올린 차례가 아니라 번호로 고름. 없으면 null</summary>
         internal static ReleaseInfo FromManifest(Dictionary<string, object> man, string repo) => Parsed(man, repo, Edition.Prerelease).OrderByDescending(r => r.Ver).ThenBy(r => r.Pre).FirstOrDefault();
 
         /// <summary>앱 저장소의 아는 릴리스 모두 (베타 포함, 높은 버전 먼저)</summary>
-        public static List<ReleaseInfo> Known(AppEntry a) => a.Repo == null ? new List<ReleaseInfo>() : ((a.Own ? Edition.Recent?.Invoke(a.Repo) : null) ?? Parsed(Manifest, a.Repo, true)).OrderByDescending(r => r.Ver).ThenBy(r => r.Pre).ToList();
-        /// <summary>앱 저장소의 최근 릴리스들 (높은 버전 먼저, 베타는 받겠다고 했을 때만)</summary>
-        public static List<ReleaseInfo> RecentReleases(AppEntry a) => Known(a).Where(r => !r.Pre || Edition.Prerelease).ToList();
+        public static List<ReleaseInfo> Known(AppEntry a) => a.Repo == null ? new List<ReleaseInfo>() : ((a.Own ? Edition.Recent?.Invoke(a.Repo) : null) ?? Public(a.Repo)).OrderByDescending(r => r.Ver).ThenBy(r => r.Pre).ToList();
+        static List<ReleaseInfo> Public(string repo) { var l = Parsed(Manifest, repo, true); List<ReleaseInfo> api; lock (_api) _api.TryGetValue(repo, out api); if (api != null && (l.Count == 0 || api.Count > l.Count)) return api.Concat(l.Where(x => !api.Any(y => y.Tag == x.Tag))).ToList(); return l.Count > 0 ? l : Parsed(OldList, repo, true); }
+        /// <summary>앱 저장소의 최근 릴리스들 (높은 버전 먼저, 베타는 이 앱에서 받겠다고 했을 때만)</summary>
+        public static List<ReleaseInfo> RecentReleases(AppEntry a) => Known(a).Where(r => !r.Pre || Channel.Beta(a)).ToList();
         /// <summary>지금 깔린 것과 같은 버전의 릴리스 (설치 파일이 있는 것만, 없으면 null)</summary>
         public static ReleaseInfo Exact(AppEntry a) => Known(a).FirstOrDefault(r => r.Ver == a.InstalledVer && AssetFor(a, r) != null);
         /// <summary>깔린 것이 베타인지 적어 둠</summary>
@@ -425,14 +471,14 @@ namespace LauncherNow
         public static KeyValuePair<string, string>? AssetFor(AppEntry a, ReleaseInfo r)
         {
             if (a.AssetPattern == null || r == null) return null;
-            foreach (var kv in r.Assets) if (Regex.IsMatch(kv.Key, a.AssetPattern, RegexOptions.IgnoreCase)) return kv;
+            foreach (var kv in r.Assets) if (Regex.IsMatch(kv.Key, a.AssetPattern, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) && Trust.Name(kv.Key)) return kv;
             return null;
         }
 
         static async Task<ReleaseInfo> ReleaseFor(string repo, bool force, Dictionary<string, object> man)
         {
             lock (_rel) if (!force && _rel.TryGetValue(repo, out var c) && (DateTime.UtcNow - c.at).TotalMinutes < 30 && c.r.Error == null) return c.r;
-            var r = (Edition.Release != null ? await Edition.Release(repo).ConfigureAwait(false) : null) ?? FromManifest(man, repo) ?? await Updater.LatestAsync(repo, "-").ConfigureAwait(false);
+            var r = (Edition.Release != null ? await Edition.Release(repo).ConfigureAwait(false) : null) ?? FromManifest(man, repo) ?? await AskAsync(repo).ConfigureAwait(false);
             if (r.Error != null) Kit.Log("릴리스 확인 실패 " + repo + ": " + r.Error);
             // 잠깐 끊긴 것 때문에 알고 있던 새 버전까지 잊지 않음 (1분 뒤에는 다시 물어봄)
             lock (_rel) if (r.Error == null || r.Error == NoRelease || !_rel.TryGetValue(repo, out var had) || had.r.Error != null) _rel[repo] = (DateTime.UtcNow, r); else _rel[repo] = (DateTime.UtcNow.AddMinutes(-29), had.r);
@@ -444,10 +490,13 @@ namespace LauncherNow
             if (a.Repo == null) return;
             lock (_rel) { if (!_rel.TryGetValue(a.Repo, out var c)) return; a.Latest = c.r; }
             a.LatestAssetUrl = null; a.LatestAssetName = null; a.LatestAssetSize = 0; a.LatestAssetSha = null;
+            var best = a.AssetPattern == null ? null : RecentReleases(a).FirstOrDefault(x => AssetFor(a, x) != null);   // 이 앱에서 고른 대로 (정식만 · 베타도)
+            if (best != null && (a.Latest.Error == null || a.Latest.Error == NoRelease || Channel.Beta(a))) a.Latest = best;
+            else if (a.Latest.Pre && a.AssetPattern != null && !Channel.Beta(a)) a.Latest = new ReleaseInfo { Error = NoRelease };   // 베타만 있는데 받겠다고 하지 않음
             if (a.Latest.Error != null) return;
             if (a.AssetPattern == null) { a.LatestAssetUrl = a.Latest.Url; return; }
             // 가장 높은 릴리스에 이 앱의 설치 파일이 (아직) 없으면, 있는 것 가운데 가장 높은 것
-            var r = AssetFor(a, a.Latest) != null ? a.Latest : RecentReleases(a).FirstOrDefault(x => AssetFor(a, x) != null); if (r == null) return;
+            var r = AssetFor(a, a.Latest) != null ? a.Latest : best; if (r == null) return;
             var f = AssetFor(a, r).Value; a.Latest = r; a.LatestAssetUrl = f.Value; a.LatestAssetName = f.Key;
 #if !LINUX
             if (r.Info.TryGetValue(f.Key, out var i)) { a.LatestAssetSize = i.Key; a.LatestAssetSha = i.Value; }

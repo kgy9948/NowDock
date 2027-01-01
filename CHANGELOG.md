@@ -1,5 +1,43 @@
 # LauncherNow 변경 내역
 
+## 1.12.0 (2027-01-02) — 새 소식 · What's new
+- **앱마다 무엇이 달라졌는지 보고, 고른 것만 한꺼번에 업데이트합니다.** '새 소식'에 지금 쓰는 버전 뒤로 나온 것이 모두 모입니다. 몇 버전을 건너뛰었어도 그 사이의 것까지 보이고, 목록에 없는 것이 있으면 빠졌다고 적습니다
+- 업데이트하는 동안 잠시 멈췄다가 받은 데부터 이어서 할 수 있습니다. 하나가 안 돼도 나머지는 하고, 못 한 것만 다시 할 수 있습니다. 도중에 PC 가 꺼졌으면 다음에 켤 때 알려 줍니다
+- **써 볼 것**: 업데이트했지만 아직 써 보지 않은 것을 앱마다 모아 둡니다. 써 본 것은 체크해 지우고, 문제가 있으면 그 자리에서 전 버전으로 되돌리거나 메일로 알립니다. 이 기기 안에서만 기억합니다
+- **전 버전으로 되돌리기** · 다른 버전 설치 (앱의 '관리' 메뉴). 물러난 버전은 다시 권하지 않습니다
+- 앱마다 정식 버전만 받을지 베타도 받을지 고릅니다. 고르지 않으면 정식만 받습니다
+- **다른 기기로 옮기기**: 앱 목록, 앱마다 고른 것, NowDock 의 모양과 언어를 파일 하나로. Windows · 리눅스 · 폰의 NowDock 이 같은 파일을 읽습니다. PC 이름은 이제 파일 이름에 들어가지 않습니다
+- 명령줄: `news` · `channel` · `back` · `tries`
+
+**더 안전하게**
+- 설치 파일은 그 앱의 저장소에 올라온 것이고 SHA-256 이 맞을 때만 설치합니다. 전에는 확인할 값을 받지 못하면 그냥 설치했습니다. 마인크래프트 팩도 같습니다
+- 고침: 받아 둔 앱 목록 파일이 깨지면 NowDock 이 켜지지 않던 문제
+- 고침: 사이트 목록이 오래됐고 GitHub 요청 한도에도 걸리면 새 버전을 알 수 없던 문제. 이제 마지막 목록을 보여 주고 언제 것인지 적습니다
+- NowDock 이 둘 켜져 있어도 설치는 한 번에 하나씩 합니다
+- 드라이브에 자리가 거의 없으면 설치하기 전에 알립니다
+- 고침: 베타를 거쳐 나온 정식 버전에서 그 베타들의 달라진 점이 보이지 않던 문제
+
+**Android 1.9.0**: 새 소식 · 써 볼 것 · 앱마다 베타 · 다른 기기로 옮기기. 받다가 멈추면 이어서 받고, 받은 파일이 그 앱이 맞는지 확인한 뒤에만 설치 화면을 엽니다. Android 는 옛 버전을 위에 설치하지 못하게 막으므로 되돌리기는 없습니다
+
+---
+- **See what changed in each app, then update just the ones you tick, all in one go.** What's new collects everything released since the version you have, also when you skipped a few. If something is missing from the list, it says so
+- Pause an update and continue from where the download stopped. If one app fails, the others still go on, and you can retry only the failed ones. If the PC went off in the middle, you are told at the next start
+- **To try**: keeps what you updated but haven't tried yet, per app. Tick what you have tried. If something is wrong, go back to the version before or tell us by e-mail right there. It is remembered on this device only
+- **Go back to the version before**, or install another version (in the app's Manage menu). The version you left is not offered again
+- Choose for each app whether you want normal versions only or betas too. Unless you choose, you get normal versions only
+- **Move to another device**: your app list, your choices for each app, and NowDock's look and language in one file. NowDock on Windows, Linux and phones reads the same file. The PC name is no longer part of the file name
+- Command line: `news` · `channel` · `back` · `tries`
+
+**Safer**
+- An installer is only used if it comes from that app's own repository and its SHA-256 matches. Before, it was installed anyway when that value could not be read. The same goes for Minecraft packs
+- Fixed: NowDock didn't start when its saved app list was damaged
+- Fixed: no new versions were shown when the site's list was old and GitHub's request limit was reached. Now the last list is shown, with its date
+- With two NowDocks open, apps are still installed one at a time
+- You are told before installing when a drive is almost full
+- Fixed: a normal version that followed betas didn't show what those betas had changed
+
+**Android 1.9.0**: What's new, To try, betas per app and moving to another device. Downloads continue where they stopped, and the installer only opens after checking that the file is the right app. Android doesn't allow an older version over a newer one, so there is no going back on the phone
+
 ## 1.11.2 (2027-01-01) — 더블클릭으로 실행 · Double-click to open
 - **앱 목록에서 앱을 더블클릭하면 바로 실행합니다.** 목록 · 타일 · 그리드 어느 보기에서나 됩니다. 고른 앱에서 Enter 를 눌러도 같습니다. 리눅스의 NowDock L 도 카드를 더블클릭(더블 탭)하면 열립니다
 - 아직 설치하지 않은 앱을 더블클릭하면 설치할지 먼저 묻습니다. 저절로 설치하지 않습니다

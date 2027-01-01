@@ -39,9 +39,9 @@ namespace LauncherNow
             {
                 var o = MiniJson.Get(a.Raw, "linux"); string cmd = MiniJson.Str(o, "cmd"), asset = MiniJson.Str(o, "asset"), dir = MiniJson.Str(o, "name") ?? a.Name; var i = new LinuxInfo { Dir = dir }; Info.AddOrUpdate(a, i);
                 // 받은 목록이라도 경로 · 명령 이름이 될 값은 그대로 믿지 않음
-                if (asset != null && Regex.IsMatch(cmd ?? "", "^[a-z0-9][a-z0-9-]{0,39}$") && Regex.IsMatch(dir ?? "", @"^\w[\w -]{0,39}$"))
+                if (asset != null && Regex.IsMatch(cmd ?? "", "^[a-z0-9][a-z0-9-]{0,39}$") && Regex.IsMatch(dir ?? "", @"^\w[\w -]{0,39}$") && Trust.Pattern(asset))
                 {
-                    i.Kind = AppKind.Linux; i.Cmd = cmd; i.Cli = MiniJson.Bool(o, true, "cli"); i.Auto = MiniJson.Bool(o, true, "autostart"); a.InstallType = "exe"; a.Key = null; if (MiniJson.Str(o, "title") is { Length: > 0 } title) a.Name = title; a.AssetPattern = asset.Replace("{arch}", Kit.Arch); string repo = MiniJson.Str(o, "repo"); if (repo != null && Regex.IsMatch(repo, @"^[\w.-]+/[\w.-]+$")) a.Repo = repo; a.Desc = MiniJson.Str(o, "desc") ?? a.Desc; a.DescEn = MiniJson.Str(o, "descEn") ?? a.DescEn;
+                    i.Kind = AppKind.Linux; i.Cmd = cmd; i.Cli = MiniJson.Bool(o, true, "cli"); i.Auto = MiniJson.Bool(o, true, "autostart"); a.InstallType = "exe"; a.Key = null; if (MiniJson.Str(o, "title") is { Length: > 0 } title) a.Name = title; a.AssetPattern = asset.Replace("{arch}", Kit.Arch); string repo = MiniJson.Str(o, "repo"); if (repo != null && Trust.Repo(repo)) a.Repo = repo; a.Desc = MiniJson.Str(o, "desc") ?? a.Desc; a.DescEn = MiniJson.Str(o, "descEn") ?? a.DescEn;
                 }
                 else { i.Kind = a.IsMc ? AppKind.Minecraft : a.InstallType == "mobile" ? AppKind.Android : AppKind.Windows; a.InstallType = "mobile"; }
             }
@@ -50,13 +50,13 @@ namespace LauncherNow
         /// <summary>리눅스 파일이 든 가장 최근 릴리스 (가장 새 릴리스가 Windows · Android 파일뿐일 수 있음). 없으면 null → 보통대로</summary>
         public static async System.Threading.Tasks.Task<ReleaseInfo> LatestAsync(string repo)
         {
-            var a = All.FirstOrDefault(x => x.Repo == repo); if (a == null) return null; if (Catalog.Manifest != null) return Catalog.RecentReleases(a).FirstOrDefault(r => r.Match(a.AssetPattern) != null);
+            var a = All.FirstOrDefault(x => x.Repo == repo); if (a == null) return null; ReleaseInfo Best() => Catalog.RecentReleases(a).FirstOrDefault(r => r.Match(a.AssetPattern) != null); if (Catalog.Manifest != null) return Best();
             // 사이트의 목록을 못 받음: GitHub 에 최근 릴리스를 물어 같은 규칙으로 고름
-            try { return (MiniJson.Arr(MiniJson.Parse(await Updater.Within(Updater.Http.GetStringAsync("https://api.github.com/repos/" + repo + "/releases?per_page=20")).ConfigureAwait(false))) ?? new List<object>()).Where(o => !MiniJson.Bool(o, false, "draft") && (Edition.Prerelease || !MiniJson.Bool(o, false, "prerelease"))).Select(o => Catalog.ParseRelease(o, repo)).Where(r => r?.Match(a.AssetPattern) != null).OrderByDescending(r => r.Ver).FirstOrDefault() ?? new ReleaseInfo { Error = Catalog.NoRelease }; }
-            catch (Exception ex) { return new ReleaseInfo { Error = Kit.Why(ex) }; }   // 같은 것을 다시 묻느라 오래 기다리지 않게 여기서 끝
+            try { await Catalog.ApiAsync(repo).ConfigureAwait(false); return Best() ?? new ReleaseInfo { Error = Catalog.NoRelease }; }
+            catch (Exception ex) { if (Best() is { } old) { Catalog.UsedOld = true; return old; } return new ReleaseInfo { Error = Kit.Why(ex) }; }   // GitHub 도 답하지 않음: 오래된 목록이라도 있으면 그것으로 (화면에 알림)
         }
         /// <summary>리눅스 파일이 베타에만 있고 베타를 받지 않는 중이면 그 베타. 아니면 null</summary>
-        public static ReleaseInfo OnlyBeta(AppEntry a) => a.Released || a.Installed || Edition.Prerelease ? null : Catalog.Betas(a).FirstOrDefault(r => r.Match(a.AssetPattern) != null);
+        public static ReleaseInfo OnlyBeta(AppEntry a) => a.Released || a.Installed || Channel.Beta(a) ? null : Catalog.Betas(a).FirstOrDefault(r => r.Match(a.AssetPattern) != null);
         public static void SetBeta(bool on) { Edition.Prerelease = on; Kit.Set(Edition.BetaKey, on); }
 
         /// <summary>인터넷 · GitHub 문제로 새 버전을 확인하지 못함 (릴리스가 없는 것과 다름)</summary>

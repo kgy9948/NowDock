@@ -33,6 +33,8 @@ open class Variant {
     open suspend fun fetch(ctx: Context) = false
     /** 저장소를 읽지 못할 때의 안내 (code 0 = 묻기 전, null = 보통대로) */
     open fun repoError(repo: String, code: Int): String? = null
+    /** 이 저장소의 옛 이름 (파일 주소가 아직 옛 이름일 수 있음) */
+    open fun oldRepos(repo: String): List<String> = emptyList()
     open fun assetUrl(repo: String, asset: JSONObject): String = asset.optString("browser_download_url")
     open suspend fun icon(ctx: Context, a: AppItem): Bitmap? = Store.loadIcon(ctx, a.id)
     /** 폰 앱 목록 위에 Slot.Apps 를 둘지 */
