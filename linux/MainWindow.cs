@@ -38,9 +38,9 @@ namespace LauncherNow
 
         public MainWindow() : base(1080, 720)
         {
-            AddPage("mine", "내 앱", "home", Mine); AddPage("browse", "둘러보기", "apps", Browse); EditionPages(); AddFillPage("history", "기록", "history", HistoryPage); ExtraSettings = Settings; Labs = LabsCard; AddSettingsPage();
-            Catalog.Changed += () => Dispatcher.UIThread.Post(OnCatalog); Activated += async (s, e) => { if (Shot.On || !_started || DateTime.UtcNow - Catalog.LastFetch < TimeSpan.FromMinutes(10)) return; await Refresh_(false); };
-            KeyDown += (s, e) => { if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control) { ShowPage("browse"); _find?.Focus(); e.Handled = true; } else if (e.Key == Key.F5) { _ = Refresh_(true); e.Handled = true; } }; if (NowApp.FirstRun && !Shot.On) _first = Task.Run(() => Program.Load(true)); EditionReady(); if (Shot.On) { if (Environment.GetEnvironmentVariable("NOW_SITE") != null) Task.Run(() => Program.Load(true)).Wait(); ShotScenes(); }
+            DoubleTap.Warm(); AddPage("mine", "내 앱", "home", Mine); AddPage("browse", "둘러보기", "apps", Browse); EditionPages(); AddFillPage("history", "기록", "history", HistoryPage); ExtraSettings = Settings; Labs = LabsCard; AddSettingsPage();
+            Catalog.Changed += () => Dispatcher.UIThread.Post(OnCatalog); Activated += async (s, e) => { if (Shot.On || !_started || DateTime.UtcNow - Catalog.LastFetch < TimeSpan.FromMinutes(10)) return; await Task.Delay(DoubleTap.Ms + 100); await Refresh_(false); };   // 창을 앞으로 부른 누름이 더블클릭의 첫 번째일 수 있음
+            KeyDown += (s, e) => { if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control) { ShowPage("browse"); Dispatcher.UIThread.Post(() => _find?.Focus(), DispatcherPriority.Loaded); e.Handled = true; } else if (e.Key == Key.F5) { _ = Refresh_(true); e.Handled = true; } }; if (NowApp.FirstRun && !Shot.On) _first = Task.Run(() => Program.Load(true)); EditionReady(); if (Shot.On) { if (Environment.GetEnvironmentVariable("NOW_SITE") != null) Task.Run(() => Program.Load(true)).Wait(); ShotScenes(); }
         }
         bool _started, _busy; string _key; Task _first;
         protected override async Task OnReady()
@@ -55,6 +55,7 @@ namespace LauncherNow
         async Task Refresh_(bool force) { if (_busy) return; _busy = true; if (force) EditionRefresh(); if (Page is "mine" or "browse") RefreshPage(); try { await Catalog.FetchRemoteAsync(); await Task.Run(() => Catalog.FetchReleasesAsync(force)); await Task.Run(Catalog.RefreshInstalled); } catch (Exception ex) { Kit.Log("새로 고침 실패: " + ex); } _busy = false; _key = null; OnCatalog(); }
         void OnCatalog()
         {
+            if (DoubleTap.JustPressed) { DispatcherTimer.RunOnce(OnCatalog, TimeSpan.FromMilliseconds(DoubleTap.Ms + 60)); return; }
             int n = Wants.Count(); Badge("mine", n > 0 ? n.ToString() : null); string k = _busy + string.Join("|", Catalog.Apps.Select(a => a.Id + a.Installed + a.InstalledVersion + a.Latest?.VerText + a.Latest?.Error + a.LatestAssetUrl + a.Skipped)) + Catalog.IconStamp + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Catalog.Apps); if (k == _key) return; _key = k; if (Page == "mine" || Page == "browse" && !(_find?.IsFocused ?? false)) RefreshPage();
         }
         static bool Offline => Catalog.Apps.Count > 0 && LinuxApps.All.Any() && LinuxApps.All.All(LinuxApps.NotChecked);
@@ -66,12 +67,11 @@ namespace LauncherNow
             var name = L.Bold(a.Name, 16); name.TextTrimming = TextTrimming.CharacterEllipsis; name.TextWrapping = TextWrapping.NoWrap; var st = new TextBlock { Text = up ? ver + "  →  v" + a.Latest.VerText : ver + (a.Skipped ? " · " + I18n.T("업데이트 건너뜀") : "") + (i.Source == "system" ? " · " + I18n.T("시스템 꾸러미") : ""), FontSize = 12.5, Foreground = up ? T.Warn : a.Installed ? T.Good : T.SubText, TextTrimming = TextTrimming.CharacterEllipsis }; var icon = new AppIcon(a, 46) { Margin = new Thickness(0, 0, 13, 0) }; DockPanel.SetDock(icon, Dock.Left);
             var desc = L.Text(a.DescText, true); desc.MaxLines = 2; desc.TextTrimming = TextTrimming.CharacterEllipsis; desc.MinHeight = 38; ToolTip.SetTip(desc, a.DescText); var btns = L.Row(); void B(string t, BtnKind k, string ic, Action act, string tip = null) => btns.Children.Add(new TButton(t, k, ic, act, tip));
             if (beta != null) B("베타 받기…", BtnKind.Normal, "download", () => _ = BetaDialog(a)); else if (!a.Installed) { var b = new TButton("설치", T.Notebook ? BtnKind.Normal : BtnKind.Primary, "download", () => _ = Do(new List<AppEntry> { a }, "install")) { IsEnabled = a.Released }; btns.Children.Add(b); }
-            else { if (up && i.Source == "now") B("업데이트", T.Notebook ? BtnKind.Normal : BtnKind.Primary, "download", () => _ = Do(new List<AppEntry> { a }, "update")); B("열기", BtnKind.Normal, "play", () => Run(a)); TButton m = null; m = new TButton("", BtnKind.Normal, "more", () => Menus.Show(m, Menu_(a)), I18n.F("{0} 관리", a.Name)); btns.Children.Add(m); Menus.Context(c, () => Menu_(a)); }
-            c.Full(new DockPanel { Children = { icon, new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name, st } } } }, desc, btns); AutomationProperties.SetName(c, a.Name + " " + st.Text); return c;
+            else { if (up && i.Source == "now") B("업데이트", T.Notebook ? BtnKind.Normal : BtnKind.Primary, "download", () => _ = Do(new List<AppEntry> { a }, "update")); B("열기", BtnKind.Normal, "play", () => Run(a), "카드를 더블클릭하거나 Enter 를 눌러도 열립니다"); TButton m = null; m = new TButton("", BtnKind.Normal, "more", () => Menus.Show(m, Menu_(a)), I18n.F("{0} 관리", a.Name)); btns.Children.Add(m); Menus.Context(c, () => Menu_(a)); }
+            c.Full(new DockPanel { Children = { icon, new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name, st } } } }, desc, btns); AutomationProperties.SetName(c, a.Name + " " + st.Text); DoubleTap.On(c, () => OpenApp(a)); return c;
         }
         async Task BetaDialog(AppEntry a) { if (!await Dialogs.Confirm(this, I18n.F("{0} 은(는) 아직 베타 버전만 있습니다. 베타 버전도 받을까요?", a.Name) + "\n\n" + I18n.T("다른 앱도 베타가 있으면 베타로 업데이트합니다. 설정에서 언제든 끌 수 있습니다."), "베타 받기")) return; LinuxApps.SetBeta(true); await Refresh_(true); if (a.Released && !a.Installed) await Do(new List<AppEntry> { a }, "install"); }
         static string Size_(AppEntry a) => a.LatestAssetName != null && a.Latest.Info.TryGetValue(a.LatestAssetName, out var i) && i.size > 0 ? "  ·  " + Kit.Size(i.size) : "";
-        void Run(AppEntry a) { if (Ops.Open(a)) Toast(I18n.F("{0} 을(를) 여는 중…", a.Name)); else _ = Dialogs.Error(this, I18n.F("{0} 을(를) 열지 못했습니다. 다시 설치해 보세요.", a.Name)); }
         (string, string, Action)[] Menu_(AppEntry a)
         {
             var i = LinuxApps.Of(a); var one = new List<AppEntry> { a }; var m = new List<(string, string, Action)>(); if (i.Source == "now") { if (a.HasUpdate) { m.Add((I18n.F("업데이트 (v{0})", a.Latest.VerText), "download", () => _ = Do(one, "update"))); m.Add(a.Skipped ? ("건너뛴 업데이트 다시 알리기", "bell", () => Skip(a, false)) : (I18n.F("이 업데이트 건너뛰기 (v{0})", a.Latest.VerText), "minus", () => Skip(a, true))); } m.Add(("다시 설치", "refresh", a.Released ? () => _ = Do(one, "reinstall") : null)); m.Add(("버전 골라 설치…", "sort", () => _ = Versions(a))); }
@@ -84,7 +84,7 @@ namespace LauncherNow
         void Mine(StackPanel f)
         {
             var l = LinuxApps.All.Where(a => a.Installed).OrderByDescending(a => a.HasUpdate && !a.Skipped).ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList(); var ups = Wants.ToList(); string say = _busy ? "새 버전을 확인하는 중입니다." : l.Count == 0 ? "아직 설치한 앱이 없습니다." : Offline ? "인터넷에 연결되지 않아 새 버전을 확인하지 못했습니다. 설치한 앱은 그대로 열 수 있습니다." : ups.Count > 0 ? I18n.F("업데이트할 앱이 {0}개 있습니다.", ups.Count) : l.Any(LinuxApps.NotChecked) ? I18n.F("앱 {0}개의 새 버전을 확인하지 못했습니다. 잠시 뒤 새로 고쳐 보세요.", l.Count(LinuxApps.NotChecked)) : I18n.F("앱 {0}개가 모두 최신입니다.", l.Count);
-            Header(f, "내 앱", say); var acts = new List<PageAction> { new("새로 고침", () => _ = Refresh_(true), false, "refresh", !_busy) }; if (ups.Count > 0) acts.Insert(0, new(ups.Count > 1 ? "모두 업데이트" : "업데이트", () => _ = Do(ups, "update"), true, "download")); if (l.Count == 0) acts.Insert(0, new("앱 둘러보기", () => ShowPage("browse"), true, "apps")); Actions(null, acts.ToArray()); EditionNote(f); if (l.Count > 0) f.Children.Add(new TGrid(300, l.Select(Card).ToArray()));
+            Header(f, "내 앱", l.Count > 0 && !_busy ? I18n.T(say) + " " + I18n.T("카드를 더블클릭하면 앱이 열립니다.") : say); var acts = new List<PageAction> { new("새로 고침", () => _ = Refresh_(true), false, "refresh", !_busy) }; if (ups.Count > 0) acts.Insert(0, new(ups.Count > 1 ? "모두 업데이트" : "업데이트", () => _ = Do(ups, "update"), true, "download")); if (l.Count == 0) acts.Insert(0, new("앱 둘러보기", () => ShowPage("browse"), true, "apps")); Actions(null, acts.ToArray()); EditionNote(f); if (l.Count > 0) f.Children.Add(new TGrid(300, l.Select(Card).ToArray()));
         }
         static string _query = ""; TInput _find;
         static bool Match(AppEntry a) => _query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => new[] { a.Name, a.Desc, a.DescEn }.Any(x => x?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
@@ -172,7 +172,7 @@ namespace LauncherNow
         public override IEnumerable<WizardStep> WizardSteps()
         {
             yield return Wizard.Look(); if (!Ops.SelfInstalled) yield return new WizardStep(I18n.F("{0} 설치", Kit.Meta.Title), "받은 파일 하나로도 쓸 수 있지만, 설치해 두면 앱 메뉴에 나오고 스스로 업데이트하기 쉽습니다.", p => { var c = new TCheck(I18n.F("내 계정에 설치하고 앱 메뉴 · 터미널 명령({0})에 등록", Kit.Meta.Cmd)) { Checked = _self }; c.CheckedChanged += (s, e) => _self = c.Checked; p.Children.Add(new TCard().Full(c, Sub(I18n.F("자리: {0}. 처음 설정이 끝나면 설치한 것으로 다시 켭니다. 받은 파일은 지워도 됩니다.", Tilde(LinuxApps.Root))))); }, () => { Kit.Set("self.install", _self); return Task.FromResult<string>(null); });
-            yield return new WizardStep("어떤 앱을 쓸까요", "고른 앱은 처음 설정이 끝나면 바로 설치합니다. 나중에 '둘러보기'에서 고를 수도 있습니다.", host =>
+            yield return new WizardStep("어떤 앱을 쓸까요", "고른 앱은 처음 설정이 끝나면 바로 설치합니다. 나중에 '둘러보기'에서 고를 수도 있습니다. 설치한 앱은 카드를 더블클릭하면 열립니다.", host =>
             {
               // 처음 켤 때는 목록을 받는 중일 수 있음: 받으면 다시 채움
               var p = new StackPanel(); host.Children.Add(p); void Again() => Dispatcher.UIThread.Post(Fill); p.AttachedToVisualTree += (s, e) => Catalog.Changed += Again; p.DetachedFromVisualTree += (s, e) => Catalog.Changed -= Again; _first?.ContinueWith(_ => Again()); Fill(); void Fill()

@@ -16,6 +16,7 @@
 - 실험실 (기본 꺼짐): 여러 앱 동시에 받기
 - 실험실 2차: 앱 미리 읽어 두기 · 실행 직후 우선순위 올리기 · 실행하면 최소화, ⚠ 시스템 튜닝 (시작 프로그램 지연 없애기 · 창 애니메이션 끄기 — 경고 창 · 원래 값 백업 · 끄기/모두 되돌리기/제거 때 정확히 복원)
 - 보기: 목록 · 타일 · 그리드, 정렬: 설치됨 먼저 · 설치 안 됨 먼저 · 이름(가나다) · 최신 릴리스 · 업데이트 있는 것 먼저
+- 앱 목록에서 더블클릭(또는 Enter)하면 바로 실행. 설치하지 않은 앱은 설치할지 먼저 물음
 - CLI: `nowdock list` · `install` · `update --all` · `uninstall` — 스크립트로 Now 시리즈 관리
 - 심플 다크 / 심플 라이트(시스템 따름) + 추가 테마, 한국어 / English, 자체 자동 업데이트
 - 설정 › 정보: 버그 리포트(개인정보를 가린 로그 ZIP + 요약이 채워진 메일) · 이메일 · X · 후원
@@ -49,7 +50,7 @@ AppImage · deb · rpm · pacman · tar.gz (x64 · arm64). 리눅스 앱이 있�
 공용 코드 `src\Kit` 는 NowKit(NAMU.LABS 공용 UI · 업데이트 · CLI)에서 옵니다.
 
 ## English
-NowDock installs, updates, reinstalls and removes Now series apps from their GitHub releases, asks for admin rights only once per batch, wires up apps that work together, and has a CLI (list, install, update --all, uninstall). Windows 10/11, ~0.4 MB, no runtime to install.
+NowDock installs, updates, reinstalls and removes Now series apps from their GitHub releases, asks for admin rights only once per batch, wires up apps that work together, and has a CLI (list, install, update --all, uninstall). Double-click an app in the list (or press Enter) to open it. Windows 10/11, ~0.4 MB, no runtime to install.
 
 **Linux (NowDock L)**: AppImage, deb, rpm, pacman and tar.gz for x64 and arm64. Installs, updates and opens the Now apps that have a Linux version, without root ([linux/README.md](linux/README.md)).
 

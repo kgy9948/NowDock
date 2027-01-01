@@ -10,6 +10,7 @@ Now 시리즈의 리눅스 앱을 설치 · 업데이트 · 실행 · 제거합�
 
 - **앱이 놓이는 자리**: `~/.local/share/NowApps/<앱>/<앱>.AppImage` + 앱 메뉴 + 아이콘 + `~/.local/bin/<명령>`
 - **설정** `~/.config/NowDock` · **기록** `~/.local/state/NowDock` · **임시** `~/.cache/NowDock`
+- **열기**: 카드를 더블클릭(더블 탭)하거나 Tab 으로 골라 Enter. 더블클릭 간격은 GNOME · KDE 의 설정을 따르고, 모르면 0.5초입니다.
 - 받은 파일은 크기와 SHA-256 을 확인합니다. 도중에 꺼져도 옛 판이나 새 판 하나가 온전히 남습니다. 켜져 있는 앱도 안전하게 업데이트되고, 다시 켜면 새 버전입니다.
 - **리눅스판이 있는 앱만** 보입니다. 아직 없는 앱은 '둘러보기' 맨 아래에서 켜면 소개만 볼 수 있습니다.
 - **베타**: 처음에는 정식 버전만 받습니다. 설정의 '앱의 베타 버전도 받기' 나 `nowdock beta on` 으로 켜고, `--beta` 를 붙이면 그때만 받습니다.
@@ -40,4 +41,4 @@ nowdock self-update           # 런처 자신 · autostart on|off · menu add|re
 `Kit/` 는 NowKit 리눅스 판(NAMU.LABS 공용 화면 · 업데이트 · 명령줄)의 복사본이라 여기서 고치지 않습니다.
 
 ## English
-NowDock L is NowDock for Linux. It installs, updates, opens and removes the Linux Now apps in your own account (no root). Download the AppImage, make it executable and run it; the first-run setup installs it. Apps go to `~/.local/share/NowApps`, with a menu entry, an icon and a command in `~/.local/bin`. Downloads are checked by size and SHA-256, and an interrupted update always leaves one complete version. Only stable versions are used unless you turn on betas in Settings, run `nowdock beta on`, or add `--beta`. If a double click does nothing, your system has no FUSE: install `fuse3`, or start it once with `--appimage-extract-and-run`. Needs glibc 2.27+ (not musl) and X11 or XWayland. Commands: `nowdock list | install | update | remove | versions | switch | notes | history | open | export | import | self-update | remove-self`, all with `--json`.
+NowDock L is NowDock for Linux. It installs, updates, opens and removes the Linux Now apps in your own account (no root). Download the AppImage, make it executable and run it; the first-run setup installs it. Apps go to `~/.local/share/NowApps`, with a menu entry, an icon and a command in `~/.local/bin`. Double-click a card (or press Enter on it) to open the app. Downloads are checked by size and SHA-256, and an interrupted update always leaves one complete version. Only stable versions are used unless you turn on betas in Settings, run `nowdock beta on`, or add `--beta`. If a double click does nothing, your system has no FUSE: install `fuse3`, or start it once with `--appimage-extract-and-run`. Needs glibc 2.27+ (not musl) and X11 or XWayland. Commands: `nowdock list | install | update | remove | versions | switch | notes | history | open | export | import | self-update | remove-self`, all with `--json`.

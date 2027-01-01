@@ -544,3 +544,9 @@ Windows 를 다시 시작하면 끝납니다: {0}	Restart Windows to finish: {0}
 디스크에 자리가 모자랍니다	The disk is full
 시작하지 못했습니다	It could not be started
 Windows 를 켤 때 NowDock 을 함께 켤지 고릅니다.	Choose whether NowDock starts with Windows.
+여는 중…	Opening…
+Now 앱을 네 구역으로 모았습니다. 필요한 것을 골라 설치하세요. 설치한 앱은 더블클릭하면 실행합니다.	The Now apps in four zones. Pick what you need. Double-click an installed app to open it.
+앱 목록에서 설치한 앱을 더블클릭하면 바로 실행합니다.	Double-click an installed app in the list to open it.
+{0} 은(는) 아직 설치하지 않았습니다. 설치할까요?	{0} is not installed yet. Install it?
+{0} 을(를) 열지 못했습니다. {1}	{0} could not be opened. {1}
+프로그램 파일이 없습니다. '관리 › 재설치'로 고칠 수 있습니다.	Its program file is missing. Manage › Reinstall fixes this.

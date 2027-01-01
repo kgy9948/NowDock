@@ -84,11 +84,6 @@ namespace LauncherNow
         }
         public static string SystemRemove(string cmd) => Kit.Which("apt-get") != null ? "sudo apt-get remove " + cmd : Kit.Which("dnf") != null ? "sudo dnf remove " + cmd : Kit.Which("pacman") != null ? "sudo pacman -R " + cmd : Kit.Which("zypper") != null ? "sudo zypper remove " + cmd : "sudo rpm -e " + cmd;
 
-        public static bool Open(AppEntry a, params string[] args)
-        {
-            var i = LinuxApps.Of(a); if (i.File == null) return false; bool x = i.Source == "now" && !DesktopEntry.FuseOk; return x ? Kit.Spawn("/usr/bin/env", new[] { "APPIMAGE_EXTRACT_AND_RUN=1", i.File }.Concat(args).ToArray()) : Kit.Spawn(i.File, args);
-        }
-
         // ── 기록 ──
         /// <summary>최근 것부터: 시간 · 앱 · 작업 · 버전 · 결과</summary>
         public static List<string[]> ReadHistory() { try { return File.Exists(HistPath) ? File.ReadLines(HistPath).Reverse().Take(2000).Select(l => l.Split('\t')).Where(c => c.Length >= 5).ToList() : new(); } catch (IOException) { return new(); } }

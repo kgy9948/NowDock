@@ -66,7 +66,7 @@ namespace LauncherNow
             var g = e.Graphics; var t = T.Cur; g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.Clear(t.Window); var r = new Rectangle(1, 1, Width - 3, Height - 3); bool on = _hover || Focused;
             using (var p = Theme.RoundRect(r, T.Dpi(14))) { using (var b = new SolidBrush(_down ? t.Pressed : on ? Kit.Mix(t.Surface, _a.Color, t.Dark ? .16 : .08) : t.Surface)) g.FillPath(b, p); using (var pen = new Pen(Focused ? t.Accent : on ? Kit.Mix(t.Border, _a.Color, .5) : t.Border, Focused ? 2 : 1)) g.DrawPath(pen, p); }
             int s = T.Dpi(56), y = T.Dpi(20); g.DrawImage(_icon, (Width - s) / 2, y, s, s); var f = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(g, _a.Name, t.Bold, new Rectangle(T.Dpi(6), y + s + T.Dpi(10), Width - T.Dpi(12), T.Fh(20)), t.Text, f); TextRenderer.DrawText(g, _a.Busy ?? (_a.WantsUpdate ? "v" + _a.Latest.VerText + " " + I18n.T("업데이트") : "v" + _a.InstalledVersion + (_a.Beta ? " · " + I18n.T("베타") : "")), t.Small, new Rectangle(T.Dpi(6), y + s + T.Dpi(10) + T.Fh(21), Width - T.Dpi(12), T.Fh(18)), _a.Busy != null ? t.Accent : _a.WantsUpdate ? t.Warn : t.SubText, f);
+            TextRenderer.DrawText(g, _a.Name, t.Bold, new Rectangle(T.Dpi(6), y + s + T.Dpi(10), Width - T.Dpi(12), T.Fh(20)), t.Text, f); TextRenderer.DrawText(g, _a.Busy ?? (Opening.On(_a) ? I18n.T("여는 중…") : _a.WantsUpdate ? "v" + _a.Latest.VerText + " " + I18n.T("업데이트") : "v" + _a.InstalledVersion + (_a.Beta ? " · " + I18n.T("베타") : "")), t.Small, new Rectangle(T.Dpi(6), y + s + T.Dpi(10) + T.Fh(21), Width - T.Dpi(12), T.Fh(18)), _a.Busy != null || Opening.On(_a) ? t.Accent : _a.WantsUpdate ? t.Warn : t.SubText, f);
             if (on) { var m = More; if (_more) using (var p = Theme.RoundRect(m, T.Dpi(7))) using (var b = new SolidBrush(t.Hover)) g.FillPath(b, p); using (var b = new SolidBrush(t.SubText)) for (int i = -1; i < 2; i++) g.FillEllipse(b, m.X + m.Width / 2f + i * T.Dpi(6) - T.Dpi(2), m.Y + m.Height / 2f - T.Dpi(2), T.Dpi(4), T.Dpi(4)); }
         }
     }
@@ -88,12 +88,11 @@ namespace LauncherNow
             var wrap = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = Color.Transparent, Margin = Padding.Empty, Tag = "full" }; foreach (var a in mine) wrap.Controls.Add(new AppTile(a, () => Run(a), (c, p) => ManageMenu(a).Show(c, p))); f.Controls.Add(wrap);
             wrap.SizeChanged += (s, e) => { int w = wrap.MaximumSize.Width > 0 ? wrap.MaximumSize.Width : wrap.Width, gap = T.Dpi(10), cols = Math.Max(2, (w + gap) / (T.Dpi(138) + gap)), cw = Math.Min(T.Dpi(170), (w - gap * cols) / cols); foreach (Control c in wrap.Controls) if (c.Width != cw) { c.Width = cw; c.Invalidate(); } };
         }
-        void Run(AppEntry a) { if (a.IsMc) { string err = McPack.Play(a); if (err != null) { Dialogs.Error(this, err); return; } } else Launcher.Run(a); if (Labs.On(Labs.MinAfterRun)) WindowState = FormWindowState.Minimized; }
 
         // ── 둘러보기 ──
         void BuildBrowse(FlowLayoutPanel f)
         {
-            Header(f, "둘러보기", "Now 앱을 네 구역으로 모았습니다. 필요한 것을 골라 설치하세요.");
+            Header(f, "둘러보기", "Now 앱을 네 구역으로 모았습니다. 필요한 것을 골라 설치하세요. 설치한 앱은 더블클릭하면 실행합니다.");
             _search = new TInput(300) { Margin = new Padding(0, 0, T.Dpi(8), 0) }; _search.Box.Text = _query; _search.Box.HandleCreated += (s, e) => SendMessage(_search.Box.Handle, 0x1501, (IntPtr)1, I18n.T("앱 검색 (이름 · 설명)  ·  Ctrl+F")); _search.Box.TextChanged += (s, e) => { _query = _search.Box.Text; ApplyFilter(); }; _search.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape && _search.Box.Text.Length > 0) { _search.Box.Text = ""; e.SuppressKeyPress = true; } };
             var view = new TSegment(ViewNames.Select(I18n.T).ToArray()) { SelectedIndex = Math.Max(0, Array.IndexOf(ViewIds, View)), Margin = new Padding(0, 0, T.Dpi(8), 0) }; view.SelectedIndexChanged += (s, e) => { if (view.SelectedIndex >= 0) { Kit.Set("view", ViewIds[view.SelectedIndex]); RefreshPage(); } };
             var sort = new TCombo(T.Dpi(190), SortNames.Select(x => (object)I18n.T(x)).ToArray()) { SelectedIndex = Math.Max(0, Array.IndexOf(SortIds, SortBy)) }; sort.SelectedIndexChanged += (s, e) => { Kit.Set("sort", SortIds[sort.SelectedIndex]); RefreshPage(); }; var bar = L.Row(_search, view, sort); bar.Margin = new Padding(0, 0, 0, T.Dpi(8)); f.Controls.Add(bar); _groups.Clear();

@@ -100,7 +100,6 @@ NowDock 목록	NowDock list
 내 계정에 설치하고 앱 메뉴 · 터미널 명령({0})에 등록	Install for my account and add it to the app menu and terminal ({0})
 자리: {0}. 처음 설정이 끝나면 설치한 것으로 다시 켭니다. 받은 파일은 지워도 됩니다.	Location: {0}. The installed copy opens when setup is finished. You can delete the downloaded file.
 어떤 앱을 쓸까요	Which apps would you like
-고른 앱은 처음 설정이 끝나면 바로 설치합니다. 나중에 '둘러보기'에서 고를 수도 있습니다.	The apps you pick are installed right after setup. You can also choose later under 'Browse'.
 런처만 새 버전으로 바뀝니다. 설치해 둔 Now 앱은 '내 앱'에서 따로 업데이트하세요.	Only the launcher is updated. Update your Now apps from 'My apps'.
 사용법: {0} <명령> [옵션] [--json] [-y]	Usage: {0} <command> [options] [--json] [-y]
 리눅스에서 쓰는 Now 앱: 설치한 버전 · 최신 버전 (--all: 다른 기기의 앱도)	Now apps for Linux: installed and latest version (--all: apps for other devices too)
@@ -199,3 +198,9 @@ notes <앱>	notes <app>
 새 버전을 확인하지 못했습니다	Couldn't check for new versions
 취소했습니다	Cancelled
 같은 버전의 고친 파일이 나왔습니다	Fixed files for this version are out
+카드를 더블클릭하거나 Enter 를 눌러도 열립니다	Double-clicking the card or pressing Enter opens it too
+카드를 더블클릭하면 앱이 열립니다.	Double-click a card to open the app.
+고른 앱은 처음 설정이 끝나면 바로 설치합니다. 나중에 '둘러보기'에서 고를 수도 있습니다. 설치한 앱은 카드를 더블클릭하면 열립니다.	The apps you pick are installed right after the setup. You can also choose later in Browse. Double-click the card of an installed app to open it.
+프로그램 파일이 없습니다. '⋯ › 다시 설치'로 고칠 수 있습니다.	Its program file is missing. ⋯ › Reinstall fixes this.
+프로그램 파일에 실행 권한이 없습니다. '⋯ › 다시 설치'로 고칠 수 있습니다.	Its program file is not executable. ⋯ › Reinstall fixes this.
+켜지자마자 꺼졌습니다 (종료 코드 {0}).	It closed right after starting (exit code {0}).

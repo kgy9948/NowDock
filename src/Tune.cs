@@ -195,22 +195,26 @@ namespace LauncherNow
     /// <summary>Now 앱 실행 (🧪 실행 직후 우선순위 올리기)</summary>
     public static class Launcher
     {
-        public static void Run(AppEntry a)
+        /// <summary>켜기. 돌려주는 것: null = 켰음, "" = 사용자가 관리자 확인을 취소함, 그 밖 = 켜지 못한 까닭 (한 줄)</summary>
+        public static string Run(AppEntry a)
         {
-            if (!Labs.On(Labs.Boost)) { Kit.Open(a.ExePath); return; }
+            if (a.ExePath == null || !File.Exists(a.ExePath)) { Kit.Log("실행 실패: 파일 없음 " + a.ExePath); return I18n.T("프로그램 파일이 없습니다. '관리 › 재설치'로 고칠 수 있습니다."); }
             try
             {
+                if (!Labs.On(Labs.Boost)) { Process.Start(new ProcessStartInfo(a.ExePath) { UseShellExecute = true })?.Dispose(); return null; }
                 var p = Process.Start(new ProcessStartInfo(a.ExePath) { UseShellExecute = true, WorkingDirectory = a.InstallDir });
-                if (p == null) return;
-                try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { p.Dispose(); return; }   // 관리자 앱 등 손댈 수 없으면 그대로
+                if (p == null) return null;
+                try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { p.Dispose(); return null; }   // 관리자 앱 등 손댈 수 없으면 그대로
                 Task.Delay(15000).ContinueWith(_ =>
                 {
                     try { p.Refresh(); if (!p.HasExited && p.PriorityClass == ProcessPriorityClass.AboveNormal) p.PriorityClass = ProcessPriorityClass.Normal; }
                     catch { }
                     finally { p.Dispose(); }
                 });
+                return null;
             }
-            catch (Exception ex) { Kit.Log("실행 실패 " + a.ExePath + ": " + ex.Message); }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { return ""; }
+            catch (Exception ex) { Kit.Log("실행 실패 " + a.ExePath + ": " + ex.Message); return ex.Message.Replace("\r", "").Replace("\n", " "); }
         }
     }
 

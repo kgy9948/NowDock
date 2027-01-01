@@ -1,5 +1,23 @@
 # LauncherNow 변경 내역
 
+## 1.11.2 (2027-01-01) — 더블클릭으로 실행 · Double-click to open
+- **앱 목록에서 앱을 더블클릭하면 바로 실행합니다.** 목록 · 타일 · 그리드 어느 보기에서나 됩니다. 고른 앱에서 Enter 를 눌러도 같습니다. 리눅스의 NowDock L 도 카드를 더블클릭(더블 탭)하면 열립니다
+- 아직 설치하지 않은 앱을 더블클릭하면 설치할지 먼저 묻습니다. 저절로 설치하지 않습니다
+- 실행하면 버전 자리에 잠깐 '여는 중…'이 보입니다. 열지 못하면 까닭을 알려 줍니다 (전에는 아무 일도 일어나지 않았습니다)
+- 고침: 실행 단추나 '내 앱'의 아이콘을 더블클릭하거나 Enter 를 누르고 있으면 앱이 여러 번 켜지던 문제
+- 고침: 실험실의 '실행하면 최소화'를 켜고 아이콘을 더블클릭하면 두 번째 누름이 뒤에 있는 창에 닿던 문제
+- 리눅스: 켜지자마자 꺼지는 앱도 종료 코드와 까닭을 보여 줍니다. 더블클릭 간격은 GNOME · KDE 의 설정을 따릅니다
+- 리눅스: Ctrl+F 를 눌러도 앱 찾기 칸에 커서가 가지 않던 문제를 고쳤습니다
+
+---
+- **Double-click an app in the app list to open it, in the list, tile and grid view.** Enter on the selected app does the same. In NowDock L for Linux, double-click (or double-tap) its card
+- Double-clicking an app that is not installed asks before installing. Nothing is installed by itself
+- "Opening…" shows for a moment where the version is. If an app can't be opened, you are told why (before, nothing happened)
+- Fixed: double-clicking the Launch button or an icon in My apps, or holding Enter, started the app more than once
+- Fixed: with the lab option to minimize after opening, the second click of a double-click hit the window behind
+- Linux: an app that closes right after starting now shows its exit code and the reason. The double-click time follows GNOME and KDE settings
+- Linux: Ctrl+F puts the cursor in the search box again
+
 ## NowDock L 1.11.1-2 (리눅스 파일만 다시 · Linux files only)
 - **한 번은 직접 받아 주세요.** 1.11.1 의 파일을 바꿔 올린 것이라, 먼저 받은 1.11.1 은 스스로 알아채지 못합니다. 이번 것부터는 같은 버전의 파일이 다시 나와도 `1.11.1-2` 처럼 알려 줍니다. 앱들의 다시 나온 파일도 NowDock L 이 업데이트로 보여 줍니다
 - **KDE Plasma 의 작업 표시줄과 앱 메뉴에 아이콘이 비어 보이던 것을 고쳤습니다.** 이미 설치한 앱들의 것도 NowDock L 을 한 번 켜면 고쳐집니다

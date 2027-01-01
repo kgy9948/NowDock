@@ -18,9 +18,16 @@ namespace LauncherNow
         readonly Image _icon;
         public readonly FlowLayoutPanel Buttons;
         public readonly string Mode;   // list · tile · grid
-        public AppRow(AppEntry a, string mode = "list")
+        readonly Action _open;
+        static int _press; static bool _pressed;
+        /// <summary>방금 줄을 눌렀음: 더블클릭의 두 번째가 올 수 있으니 그동안은 목록을 다시 만들지 않음</summary>
+        public static bool JustPressed => _pressed && (_pressed = unchecked(Environment.TickCount - _press) < SystemInformation.DoubleClickTime + 50);
+        /// <param name="open">줄의 빈 곳 · 글을 더블클릭하거나, 줄에 초점이 있을 때 Enter (안의 단추는 따로 받음)</param>
+        public AppRow(AppEntry a, string mode = "list", Action open = null)
         {
-            _a = a; _icon = Catalog.Icon(a); Mode = mode;
+            _a = a; _icon = Catalog.Icon(a); Mode = mode; _open = open;
+            TabStop = open != null; AccessibleRole = AccessibleRole.ListItem; AccessibleName = a.Name + " " + I18n.T(VerText(a));
+            SetStyle(ControlStyles.Selectable, open != null);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             var t = T.Cur;
             BackColor = t.Surface;
@@ -42,6 +49,12 @@ namespace LauncherNow
             }
             Controls.Add(Buttons);
         }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { _press = Environment.TickCount; _pressed = true; } }
+        protected override void OnMouseDoubleClick(MouseEventArgs e) { base.OnMouseDoubleClick(e); if (e.Button == MouseButtons.Left) { _pressed = false; Go(); } }
+        void Go() { if (_open != null && IsHandleCreated) BeginInvoke(_open); }   // 여는 일이 이 줄을 다시 만들 수 있어 마우스 · 키 처리가 끝난 뒤에
+        protected override bool IsInputKey(Keys k) => k == Keys.Enter || base.IsInputKey(k);
+        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None) { e.Handled = true; Go(); } }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); } protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
         readonly int _baseH;
         /// <summary>설명 글을 가리지 않고 버튼을 다 놓으려면 필요한 높이 (버튼이 두 줄로 넘어가면 커짐)</summary>
         public int Needed { get; private set; }
@@ -72,7 +85,7 @@ namespace LauncherNow
             Theme.HQ(g);
             using (var b = new SolidBrush(T.BackOf(Parent))) g.FillRectangle(b, ClientRectangle);
             using (var p = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), t.CardRadius))
-            { using (var b = new SolidBrush(t.Surface)) g.FillPath(b, p); using (var pen = new Pen(t.Border)) g.DrawPath(pen, p); }
+            { using (var b = new SolidBrush(t.Surface)) g.FillPath(b, p); using (var pen = new Pen(Focused ? t.Accent : t.Border, Focused ? 2 : 1)) g.DrawPath(pen, p); }
             if (Mode != "list") { PaintCard(g); return; }
             int s = T.Dpi(56), x = T.Dpi(18), y = (Height - s) / 2;
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -93,10 +106,10 @@ namespace LauncherNow
             if (a.HasUpdate) ver += "  →  v" + a.Latest.VerText + (a.Latest.Pre ? " " + I18n.T("베타") : "") + (a.Skipped ? " · 건너뜀" : "");
             else if (!a.Installed && a.Latest?.Ver != null) ver += " · 최신 v" + a.Latest.VerText;
             else if (a.Latest != null && a.Latest.Error != null && a.InstallType != "mobile") ver += " · " + (a.CheckError == null ? "출시 준비 중" : "확인 실패");
-            if (a.Busy != null) ver = a.Busy;
+            if (a.Busy != null) ver = a.Busy; else if (Opening.On(a)) ver = "여는 중…";
             return ver;
         }
-        static Color VerColor(AppEntry a) { var t = T.Cur; return a.Busy != null ? t.Accent : a.HasUpdate && !a.Skipped ? t.Warn : a.Installed ? t.Good : t.SubText; }
+        static Color VerColor(AppEntry a) { var t = T.Cur; return a.Busy != null || Opening.On(a) ? t.Accent : a.HasUpdate && !a.Skipped ? t.Warn : a.Installed ? t.Good : t.SubText; }
 
         /// <summary>타일 · 그리드 카드</summary>
         void PaintCard(Graphics g)
@@ -252,6 +265,7 @@ namespace LauncherNow
         {
             if (IsDisposed) return;
             if (InvokeRequired) { try { BeginInvoke(new Action(OnCatalog)); } catch { } return; }
+            if (AppRow.JustPressed) { _catKey = null; CatalogSoon(); return; }   // 더블클릭하는 사이에 줄이 바뀌지 않게 조금 뒤에
             _catKey = CatalogKey();
             if (Page == "mine" || Page == "browse" || Page == "links") RefreshKeepScroll(); EditionCatalog();
             int n = Catalog.Apps.Count(a => a.WantsUpdate);
@@ -353,7 +367,7 @@ namespace LauncherNow
 
         AppRow MakeRow(AppEntry a, string mode)
         {
-            var row = new AppRow(a, mode);
+            AppRow row = null; row = new AppRow(a, mode, () => OpenApp(a, row));
             TButton B(string text, BtnKind k, string icon, Func<Task> act)
             {
                 var b = new TButton(text, k, icon) { Margin = mode == "list" ? new Padding(T.Dpi(6), 0, 0, 0) : new Padding(0, 0, T.Dpi(6), T.Dpi(6)), Enabled = a.Busy == null };
