@@ -109,6 +109,7 @@ private fun Screen(act: MainActivity) {
     }
     val byUse = Store.lab("sortByUse")   // 🧪 자주 여는 앱을 위로 (업데이트 있는 앱은 그대로 맨 위)
     val mobile = Store.apps.filter { it.mobile }.sortedWith(compareBy<AppItem> { rank(it) }.thenByDescending { if (byUse) Store.opens(it.pkg) else 0 })
+    val customLibrary = Variant.cur.CustomLibrary()
     val updates = Store.updatable().size
     val pc = Store.apps.filter { it.group != "mobile" }
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -146,7 +147,8 @@ private fun Screen(act: MainActivity) {
                 }
             }
             if (Store.overlaps.isNotEmpty()) item { Overlaps() }
-            items(mobile, key = { it.id }) { MobileCard(it) }
+            if (customLibrary) item { Variant.cur.Library(mobile) { MobileCard(it) } }
+            else items(mobile, key = { it.id }) { MobileCard(it) }
             item { Text(t("앱은 GitHub 릴리스에서 직접 받습니다. 처음 설치할 때 'NowDock 에서 앱 설치 허용'을 한 번 켜야 합니다.", "Apps download straight from GitHub releases. The first install asks you to allow installs from NowDock."), fontSize = 12.sp, color = p.sub) }
         } else if (tab == 2) {
             item { NewsHead() }; items(Store.newsApps(), key = { "n" + it.id }) { NewsCard(it) }

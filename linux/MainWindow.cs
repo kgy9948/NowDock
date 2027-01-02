@@ -34,7 +34,7 @@ namespace LauncherNow
     public sealed partial class MainWindow : KitWindow
     {
         // 판(에디션)마다 더하는 것 (일반 판은 없음)
-        partial void EditionMenu(List<(string, string, Action)> m, AppEntry a); partial void EditionSettings(StackPanel f); partial void EditionReady(); partial void EditionPages(); partial void EditionNote(StackPanel f); partial void EditionStart(); partial void EditionRefresh();
+        partial void EditionMenu(List<(string, string, Action)> m, AppEntry a); partial void EditionSettings(StackPanel f); partial void LibraryLayout(List<AppEntry> apps, ref Control? layout); partial void EditionReady(); partial void EditionPages(); partial void EditionNote(StackPanel f); partial void EditionStart(); partial void EditionRefresh();
 
         public MainWindow() : base(1080, 720)
         {
@@ -84,7 +84,7 @@ namespace LauncherNow
         void Mine(StackPanel f)
         {
             var l = LinuxApps.All.Where(a => a.Installed).OrderByDescending(a => a.HasUpdate && !a.Skipped).ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList(); var ups = Wants.ToList(); string say = _busy ? "새 버전을 확인하는 중입니다." : l.Count == 0 ? "아직 설치한 앱이 없습니다." : Offline ? "인터넷에 연결되지 않아 새 버전을 확인하지 못했습니다. 설치한 앱은 그대로 열 수 있습니다." : ups.Count > 0 ? I18n.F("업데이트할 앱이 {0}개 있습니다.", ups.Count) : l.Any(LinuxApps.NotChecked) ? I18n.F("앱 {0}개의 새 버전을 확인하지 못했습니다. 잠시 뒤 새로 고쳐 보세요.", l.Count(LinuxApps.NotChecked)) : I18n.F("앱 {0}개가 모두 최신입니다.", l.Count);
-            Header(f, "내 앱", l.Count > 0 && !_busy ? I18n.T(say) + " " + I18n.T("카드를 더블클릭하면 앱이 열립니다.") : say); var acts = new List<PageAction> { new("새로 고침", () => _ = Refresh_(true), false, "refresh", !_busy) }; if (ups.Count > 0) acts.Insert(0, new(ups.Count > 1 ? "모두 업데이트" : "업데이트", () => _ = Do(ups, "update"), true, "download")); if (ups.Count > 0) acts.Insert(1, new("달라진 점 보기", () => ShowPage("news"), false, "bell")); else if (Tries.All().Sum(x => x.Left) is > 0 and var left) acts.Insert(0, new(I18n.F("써 볼 것 ({0})", left), () => ShowPage("news"), false, "bell")); if (l.Count == 0) acts.Insert(0, new("앱 둘러보기", () => ShowPage("browse"), true, "apps")); Actions(null, acts.ToArray()); EditionNote(f); if (Catalog.OldNote != null) f.Children.Add(L.Note(Catalog.OldNote, true)); if (l.Count > 0) f.Children.Add(new TGrid(300, l.Select(Card).ToArray()));
+            Header(f, "내 앱", l.Count > 0 && !_busy ? I18n.T(say) + " " + I18n.T("카드를 더블클릭하면 앱이 열립니다.") : say); var acts = new List<PageAction> { new("새로 고침", () => _ = Refresh_(true), false, "refresh", !_busy) }; if (ups.Count > 0) acts.Insert(0, new(ups.Count > 1 ? "모두 업데이트" : "업데이트", () => _ = Do(ups, "update"), true, "download")); if (ups.Count > 0) acts.Insert(1, new("달라진 점 보기", () => ShowPage("news"), false, "bell")); else if (Tries.All().Sum(x => x.Left) is > 0 and var left) acts.Insert(0, new(I18n.F("써 볼 것 ({0})", left), () => ShowPage("news"), false, "bell")); if (l.Count == 0) acts.Insert(0, new("앱 둘러보기", () => ShowPage("browse"), true, "apps")); Actions(null, acts.ToArray()); EditionNote(f); if (Catalog.OldNote != null) f.Children.Add(L.Note(Catalog.OldNote, true)); if (l.Count > 0) { Control? layout = null; LibraryLayout(l, ref layout); f.Children.Add(layout ?? new TGrid(300, l.Select(Card).ToArray())); }
         }
         static string _query = ""; TInput _find;
         static bool Match(AppEntry a) => _query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => new[] { a.Name, a.Desc, a.DescEn }.Any(x => x?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
