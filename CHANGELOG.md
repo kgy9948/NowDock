@@ -1,5 +1,14 @@
 # LauncherNow 변경 내역
 
+
+## 1.12.2
+
+새 앱 아이콘을 적용했습니다. 기기별 표시와 설치 동작은 추가 확인이 필요합니다.
+
+---
+
+Updated app artwork. Installation and device-specific behavior need further verification.
+
 ## 1.12.1
 - Windows 앱 아이콘과 목록의 아이콘을 새 디자인으로 바꿨습니다. SwiftHaul도 같은 디자인으로 표시됩니다.
 
